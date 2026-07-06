@@ -12,7 +12,7 @@ $sortColumns = [
     'planta_recording.lot_num', 'planta_bales_production.bales_type',
     'planta_bales_production.kilo_per_bale', 'planta_bales_production.number_bales',
     'planta_bales_production.remaining_bales', 'planta_recording.reweight',
-    'planta_bales_production.rubber_weight', 'planta_bales_production.drc',
+    'planta_bales_production.rubber_weight', 'planta_recording.drc',
 ];
 
 [$start, $length] = rubber_ssp_paging($request, 30);
@@ -35,7 +35,7 @@ $filtered = rubber_ssp_scalar($con, "SELECT COUNT(*) AS total $baseFrom $filterS
 
 $sql = "SELECT planta_bales_production.*, planta_recording.supplier, planta_recording.lot_num,
     planta_recording.reweight, planta_recording.milling_cost, planta_recording.total_production_cost,
-    planta_recording.produce_total_weight
+    planta_recording.produce_total_weight, planta_recording.drc AS recording_drc
     $baseFrom $filterSql ORDER BY $orderCol $orderDir LIMIT $start, $length";
 $result = rubber_ssp_query($con, $sql, $request);
 $data = [];
@@ -59,7 +59,7 @@ while ($row = mysqli_fetch_assoc($result)) {
         'remaining_bales' => number_format(floatval($row['remaining_bales'] ?? 0), 0, '.', ',') . ' pcs',
         'reweight' => number_format(floatval($row['reweight'] ?? 0), 0, '.', ',') . ' kg',
         'rubber_weight' => number_format(floatval($row['rubber_weight'] ?? 0), 0, '.', ',') . ' kg',
-        'drc' => number_format(floatval($row['drc'] ?? 0), 2) . ' %',
+        'drc' => number_format(floatval($row['recording_drc'] ?? $row['drc'] ?? 0), 2) . ' %',
         'description' => $h($row['description'] ?? ''),
         'milling_cost' => '₱ ' . number_format(floatval($row['milling_cost'] ?? 0)),
         'unit_cost' => '₱ ' . number_format($unitCost, 2),
