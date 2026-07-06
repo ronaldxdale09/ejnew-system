@@ -15,6 +15,7 @@ if (isset($_GET['id'])) {
         // Output data of each row
         $record = $result->fetch_assoc();
 
+        $status = $record['status'] ?? 'In Progress';
         $sale_contract = isset($record['sale_contract']) ? $record['sale_contract'] : '';
         $purchase_contract = isset($record['purchase_contract']) ? $record['purchase_contract'] : '';
         $sale_type = isset($record['sale_type']) ? $record['sale_type'] : '';
@@ -132,6 +133,10 @@ if (isset($_GET['id'])) {
 <?php adm_panel_open('Sale Contract'); ?>
 <div class="sales-toolbar mb-3">
     <a href="cuplump_sale_record.php" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-left"></i> Return</a>
+    <?php echo sales_status_badge($status ?? 'In Progress'); ?>
+    <?php if (($status ?? '') === 'Complete'): ?>
+    <button type="button" class="btn btn-info btn-sm btnReopen"><i class="fas fa-undo"></i> Reopen for Editing</button>
+    <?php endif; ?>
     <button type="button" class="btn btn-danger btn-sm btnDelete"><i class="fas fa-times"></i> Delete</button>
     <button type="button" class="btn btn-warning btn-sm btnDraft"><i class="fas fa-save"></i> Save as Draft</button>
     <button type="button" class="btn btn-primary btn-sm confirmSales" id="confirmSales"><i class="fas fa-check"></i> Confirm Sales</button>
@@ -536,6 +541,49 @@ if (isset($_GET['id'])) {
 
 
     $('#loadingOverlay').hide();
+
+    $('.btnReopen').on('click', function () {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Reopen this cuplump sale?',
+            text: 'This will send the completed sale back to Draft so it can be corrected and confirmed again.',
+            showCancelButton: true,
+            confirmButtonColor: '#0dcaf0',
+            confirmButtonText: 'Yes, reopen'
+        }).then(function (result) {
+            if (!result.isConfirmed) {
+                return;
+            }
+
+            $('#loadingOverlay').show();
+            $.post('function/cuplump_sale/sales.reopen.php', { sales_id: <?php echo (int) $id; ?> }, function (response) {
+                $('#loadingOverlay').hide();
+                if (String(response).trim() === 'success') {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Reopened',
+                        text: 'Cuplump sale is ready for editing.'
+                    }).then(function () {
+                        window.location.reload();
+                    });
+                } else {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Could not reopen',
+                        text: response
+                    });
+                }
+            }).fail(function () {
+                $('#loadingOverlay').hide();
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Could not reopen',
+                    text: 'Server request failed.'
+                });
+            });
+        });
+    });
+
     $(document).on('click', '#confirmSales', function (e) {
         // Prevent the default form submission
         e.preventDefault();

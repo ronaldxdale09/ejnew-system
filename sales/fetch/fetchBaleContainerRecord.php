@@ -69,7 +69,7 @@ $data = [];
 while ($row = mysqli_fetch_assoc($result)) {
     $json = htmlspecialchars(json_encode($row, JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
     $data[] = [
-        'status' => sales_status_badge($row['status'] ?? '', ['Draft' => 'bg-info', 'In Progress' => 'bg-warning text-dark', 'Sold' => 'bg-success', 'Shipped Out' => 'bg-dark text-white']),
+        'status' => sales_status_badge($row['status'] ?? '', ['Draft' => 'bg-info', 'In Progress' => 'bg-warning text-dark', 'Sold' => 'bg-success', 'Sold-Update' => 'bg-success', 'Shipped Out' => 'bg-dark text-white']),
         'container_id' => (int) $row['con_id'],
         'withdrawal_date' => date('M d, Y', strtotime($row['withdrawal_date'])),
         'van_no' => htmlspecialchars($row['van_no'] ?? '', ENT_QUOTES, 'UTF-8'),

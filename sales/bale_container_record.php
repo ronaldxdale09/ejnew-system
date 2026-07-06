@@ -12,7 +12,7 @@ sales_shell_open('Bale Container', 'Container withdrawal and release records', [
 <?php sales_render_filters([
     'buyerSql' => "SELECT DISTINCT remarks AS val FROM bales_container_record WHERE remarks IS NOT NULL AND remarks != ''",
     'buyerCol' => 'val',
-    'statusOptions' => ['Shipped Out', 'Sold', 'In Progress', 'Draft'],
+    'statusOptions' => ['Shipped Out', 'Sold', 'Sold-Update', 'In Progress', 'Draft'],
     'location' => true,
 ]); ?>
 <div class="table-responsive">

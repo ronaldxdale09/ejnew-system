@@ -200,6 +200,32 @@
             });
         });
 
+        $('.btnReopen').on('click', function () {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Reopen this sale?',
+                text: 'This will send the completed sale back to Draft so it can be corrected and confirmed again.',
+                showCancelButton: true,
+                confirmButtonColor: '#0dcaf0',
+                confirmButtonText: 'Yes, reopen'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+                $('#loadingOverlay').show();
+                $.post('function/sales/sales.reopen.php', { sales_id: salesId }, function (response) {
+                    $('#loadingOverlay').hide();
+                    if (String(response).trim() === 'success') {
+                        Swal.fire({ icon: 'success', title: 'Reopened', text: 'Sale is ready for editing.' })
+                            .then(function () { window.location.reload(); });
+                    } else {
+                        Swal.fire({ icon: 'error', title: 'Could not reopen', text: response });
+                    }
+                }).fail(function () {
+                    $('#loadingOverlay').hide();
+                    Swal.fire({ icon: 'error', title: 'Could not reopen', text: 'Server request failed.' });
+                });
+            });
+        });
+
         $('#confirmButton').on('click', function (e) {
             e.preventDefault();
             submitForm('function/sales/sales.confirm.php', '#confirmModal', 'success', 'Success', 'Sale transaction completed!');

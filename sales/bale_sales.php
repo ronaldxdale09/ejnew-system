@@ -81,6 +81,9 @@ $pageConfig = [
 <div class="sales-detail-toolbar">
     <a href="bale_sale_record.php" class="btn btn-outline-secondary btn-sm"><i class="fas fa-arrow-left"></i> Return</a>
     <?php echo sales_status_badge($status); ?>
+    <?php if ($isLocked): ?>
+    <button type="button" class="btn btn-info btn-sm btnReopen"><i class="fas fa-undo"></i> Reopen for Editing</button>
+    <?php endif; ?>
     <button type="button" class="btn btn-outline-danger btn-sm btnVoid"><i class="fas fa-times"></i> Void</button>
     <button type="button" class="btn btn-warning btn-sm btnDraft"><i class="fas fa-save"></i> Save Draft</button>
     <button type="button" class="btn btn-success btn-sm confirmSales"><i class="fas fa-check"></i> Confirm Sales</button>
