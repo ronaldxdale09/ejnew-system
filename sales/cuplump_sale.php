@@ -16,6 +16,7 @@ if (isset($_GET['id'])) {
         $record = $result->fetch_assoc();
 
         $status = $record['status'] ?? 'In Progress';
+        $isLocked = ($status === 'Complete');
         $sale_contract = isset($record['sale_contract']) ? $record['sale_contract'] : '';
         $purchase_contract = isset($record['purchase_contract']) ? $record['purchase_contract'] : '';
         $sale_type = isset($record['sale_type']) ? $record['sale_type'] : '';
@@ -134,15 +135,17 @@ if (isset($_GET['id'])) {
 <div class="sales-toolbar mb-3">
     <a href="cuplump_sale_record.php" class="btn btn-secondary btn-sm"><i class="fas fa-arrow-left"></i> Return</a>
     <?php echo sales_status_badge($status ?? 'In Progress'); ?>
-    <?php if (($status ?? '') === 'Complete'): ?>
+    <?php if (!empty($isLocked)): ?>
     <button type="button" class="btn btn-info btn-sm btnReopen"><i class="fas fa-undo"></i> Reopen for Editing</button>
-    <?php endif; ?>
+    <span class="text-muted small ms-2"><i class="fas fa-lock"></i> Read-only — reopen to edit</span>
+    <?php else: ?>
     <button type="button" class="btn btn-danger btn-sm btnDelete"><i class="fas fa-times"></i> Delete</button>
     <button type="button" class="btn btn-warning btn-sm btnDraft"><i class="fas fa-save"></i> Save as Draft</button>
     <button type="button" class="btn btn-primary btn-sm confirmSales" id="confirmSales"><i class="fas fa-check"></i> Confirm Sales</button>
+    <?php endif; ?>
     <button type="button" class="btn btn-dark btn-sm btnPrint"><i class="fas fa-print"></i> Print</button>
 </div>
-            <form id="salesForm" action="" method="post">
+            <form id="salesForm" class="<?php echo !empty($isLocked) ? 'is-locked' : ''; ?>" action="" method="post">
                 <div id='print_content'>
                     <div class="card">
                         <div style="background-color: #2452af; height: 6px;"></div><!-- Blue bar -->
@@ -541,6 +544,14 @@ if (isset($_GET['id'])) {
 
 
     $('#loadingOverlay').hide();
+
+    <?php if (!empty($isLocked)): ?>
+    $('#salesForm input').not('[type=hidden]').prop('readonly', true);
+    $('#salesForm textarea').prop('readonly', true);
+    $('#salesForm select').prop('disabled', true);
+    $('#salesForm button').not('.btnPrint').prop('disabled', true);
+    $('.btnContainer, .selectContainer, .btnAddPayment').prop('disabled', true).hide();
+    <?php endif; ?>
 
     $('.btnReopen').on('click', function () {
         Swal.fire({

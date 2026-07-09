@@ -160,6 +160,32 @@
             });
         });
 
+        $('.btnReopen').on('click', function () {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Reopen this container?',
+                text: 'This unlocks the container for corrections. If it is linked to a completed sale or shipment, reopen that record first.',
+                showCancelButton: true,
+                confirmButtonColor: '#0dcaf0',
+                confirmButtonText: 'Yes, reopen'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+                $('#loadingOverlay').show();
+                $.post('function/cuplump_container/container.reopen.php', { container_id: containerId }, function (response) {
+                    $('#loadingOverlay').hide();
+                    if (String(response).trim() === 'success') {
+                        Swal.fire({ icon: 'success', title: 'Reopened', text: 'Container is ready for editing.' })
+                            .then(function () { window.location.reload(); });
+                    } else {
+                        Swal.fire({ icon: 'error', title: 'Could not reopen', text: response });
+                    }
+                }).fail(function () {
+                    $('#loadingOverlay').hide();
+                    Swal.fire({ icon: 'error', title: 'Could not reopen', text: 'Server request failed.' });
+                });
+            });
+        });
+
         $('#confirmButton').on('click', function (e) {
             e.preventDefault();
             submitForm('function/cuplump_container/container.confirm.php', '#confirmModal', 'success', 'Confirmed', 'Container saved and awaiting shipment.');

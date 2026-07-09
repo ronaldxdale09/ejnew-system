@@ -26,6 +26,7 @@ $stmt->close();
 
 $status = $record['status'] ?? 'In Progress';
 $isLocked = in_array($status, ['Complete', 'Shipped Out', 'Void'], true);
+$canReopen = in_array($status, ['Complete', 'Shipped Out'], true);
 
 $fmt = static function ($val, $dec = 2) {
     return number_format((float) ($val ?? 0), $dec);
@@ -76,14 +77,16 @@ $pageConfig = [
         'Shipped Out' => 'bg-dark text-white',
         'Void' => 'bg-danger',
     ]); ?>
-    <?php if (!$isLocked): ?>
     <span class="sales-detail-toolbar__spacer"></span>
+    <?php if ($canReopen): ?>
+    <button type="button" class="btn btn-info btn-sm btnReopen"><i class="fas fa-undo"></i> Reopen for Editing</button>
+    <span class="text-muted small"><i class="fas fa-lock"></i> Read-only — reopen to edit</span>
+    <?php elseif (!$isLocked): ?>
     <button type="button" class="btn btn-outline-danger btn-sm btnVoid"><i class="fas fa-trash"></i> Delete</button>
     <button type="button" class="btn btn-warning btn-sm btnDraft"><i class="fas fa-save"></i> Save Draft</button>
     <button type="button" class="btn btn-success btn-sm confirmShipment"><i class="fas fa-check"></i> Confirm</button>
-    <?php else: ?>
-    <span class="sales-detail-toolbar__spacer"></span>
-    <span class="text-muted small"><i class="fas fa-lock"></i> Read-only — shipment is finalized</span>
+    <?php elseif ($status === 'Void'): ?>
+    <span class="text-muted small"><i class="fas fa-lock"></i> Voided — not editable</span>
     <?php endif; ?>
 </div>
 

@@ -83,10 +83,12 @@ $pageConfig = [
     <?php echo sales_status_badge($status); ?>
     <?php if ($isLocked): ?>
     <button type="button" class="btn btn-info btn-sm btnReopen"><i class="fas fa-undo"></i> Reopen for Editing</button>
-    <?php endif; ?>
+    <span class="text-muted small"><i class="fas fa-lock"></i> Read-only — reopen to edit</span>
+    <?php else: ?>
     <button type="button" class="btn btn-outline-danger btn-sm btnVoid"><i class="fas fa-times"></i> Void</button>
     <button type="button" class="btn btn-warning btn-sm btnDraft"><i class="fas fa-save"></i> Save Draft</button>
     <button type="button" class="btn btn-success btn-sm confirmSales"><i class="fas fa-check"></i> Confirm Sales</button>
+    <?php endif; ?>
     <span class="sales-detail-toolbar__spacer"></span>
     <button type="button" class="btn btn-dark btn-sm btnPrint"><i class="fas fa-print"></i> Print</button>
 </div>

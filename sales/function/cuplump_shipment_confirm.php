@@ -19,6 +19,17 @@ if ($ship_id <= 0) {
     exit;
 }
 
+$statusCheck = mysqli_query($con, "SELECT status FROM sales_cuplump_shipment WHERE shipment_id = '$ship_id' LIMIT 1");
+if (!$statusCheck || mysqli_num_rows($statusCheck) === 0) {
+    echo 'Shipment not found';
+    exit;
+}
+$currentShipStatus = mysqli_fetch_assoc($statusCheck)['status'] ?? '';
+if (in_array($currentShipStatus, ['Complete', 'Shipped Out', 'Void'], true)) {
+    echo 'Finalized shipments must be reopened before confirming again';
+    exit;
+}
+
 $type = cuplump_shipment_sanitize($_POST['type'] ?? '');
 $particular = cuplump_shipment_sanitize($_POST['particular'] ?? '');
 $ship_destination = cuplump_shipment_sanitize($_POST['ship_destination'] ?? '');

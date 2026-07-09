@@ -261,6 +261,32 @@
         global.calculateCuplumpShippingExpenses();
         global.fetch_cuplump_shipment_containers();
 
+        $('.btnReopen').on('click', function () {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Reopen this shipment?',
+                text: 'Shipment returns to Draft. Linked containers that are still Shipped Out go back to Awaiting Shipment (sold containers stay reserved).',
+                showCancelButton: true,
+                confirmButtonColor: '#0dcaf0',
+                confirmButtonText: 'Yes, reopen'
+            }).then(function (result) {
+                if (!result.isConfirmed) return;
+                $('#loadingOverlay').show();
+                $.post('function/cuplump_shipment/shipment.reopen.php', { ship_id: shipmentId }, function (response) {
+                    $('#loadingOverlay').hide();
+                    if (String(response).trim() === 'success') {
+                        Swal.fire({ icon: 'success', title: 'Reopened', text: 'Shipment is ready for editing.' })
+                            .then(function () { window.location.reload(); });
+                    } else {
+                        Swal.fire({ icon: 'error', title: 'Could not reopen', text: response });
+                    }
+                }).fail(function () {
+                    $('#loadingOverlay').hide();
+                    Swal.fire({ icon: 'error', title: 'Could not reopen', text: 'Server request failed.' });
+                });
+            });
+        });
+
         $('.btnDraft').on('click', function () {
             if ($('#ship_destination').prop('readonly')) {
                 Swal.fire({ icon: 'warning', title: 'Locked', text: 'This shipment cannot be edited.' });

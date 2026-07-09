@@ -4,6 +4,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Collect form data
     $ship_id = $_POST['ship_id'] ?? '';
+    $shipIdInt = (int) preg_replace('/\D/', '', (string) $ship_id);
+    if ($shipIdInt <= 0) {
+        echo 'Invalid shipment ID';
+        exit();
+    }
+
+    $statusCheck = mysqli_query($con, "SELECT status FROM bale_shipment_record WHERE shipment_id = '$shipIdInt' LIMIT 1");
+    if (!$statusCheck || mysqli_num_rows($statusCheck) === 0) {
+        echo 'Shipment not found';
+        exit();
+    }
+    $currentShipStatus = mysqli_fetch_assoc($statusCheck)['status'] ?? '';
+    if ($currentShipStatus === 'Complete') {
+        echo 'Finalized shipments must be reopened before editing';
+        exit();
+    }
+
     $type = $_POST['type'] ?? '';
     $ship_destination = $_POST['ship_destination'] ?? '';
     $ship_source = $_POST['ship_source'] ?? '';
@@ -61,37 +78,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
      total_shipping_expense = '$total_ship_exp', no_containers = '$number_container', ship_cost_container = '$ship_cost_per_container'
       WHERE shipment_id  = '$ship_id'";
 
-    // Executing the query
-    $results = mysqli_query($con, $query);
-  
-if ($results) {
-    $query = "SELECT * FROM bales_shipment_container WHERE shipment_id = ?";
-    $stmt = mysqli_prepare($con, $query);
-    mysqli_stmt_bind_param($stmt, 'i', $ship_id);
-    mysqli_stmt_execute($stmt);
-    $result = mysqli_stmt_get_result($stmt);
-
-    if (mysqli_num_rows($result) > 0) {
-        while ($row = mysqli_fetch_assoc($result)) {
-            $container_id = $row['container_id'];
-
-            $updateStatus = ($row['status'] == 'Sold') ? 'Sold' : 'Shipped Out';
-
-            $update = "UPDATE bales_container_record SET status = ?, shipping_expense = ? WHERE container_id = ?";
-            $updateStmt = mysqli_prepare($con, $update);
-            mysqli_stmt_bind_param($updateStmt, 'sdi', $updateStatus, $ship_cost_per_container, $container_id);
-
-            if (!mysqli_stmt_execute($updateStmt)) {
-                echo "ERROR: Could not update bales_container_record for container_id $container_id: " . mysqli_error($con);
-            }
-        }
-        header("Location: ../bale_shipment_record.php");
+    // Draft only saves shipment fields — container status changes happen on Confirm.
+    if (mysqli_query($con, $query)) {
+        header('Location: ../bale_shipment_record.php');
         exit();
-    } else {
-        echo "No matching container record found for shipment_id $ship_id.";
     }
-} else {
-    echo "ERROR: Could not execute the query. " . mysqli_error($con);
-}
+
+    echo 'ERROR: Could not execute the query. ' . mysqli_error($con);
     exit();
 }

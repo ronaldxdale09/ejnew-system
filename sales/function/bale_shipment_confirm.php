@@ -4,6 +4,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     // Collect form data
     $ship_id = $_POST['ship_id'] ?? '';
+    $shipIdInt = (int) preg_replace('/\D/', '', (string) $ship_id);
+    if ($shipIdInt <= 0) {
+        echo 'Invalid shipment ID';
+        exit();
+    }
+
+    $statusCheck = mysqli_query($con, "SELECT status FROM bale_shipment_record WHERE shipment_id = '$shipIdInt' LIMIT 1");
+    if (!$statusCheck || mysqli_num_rows($statusCheck) === 0) {
+        echo 'Shipment not found';
+        exit();
+    }
+    $currentShipStatus = mysqli_fetch_assoc($statusCheck)['status'] ?? '';
+    if ($currentShipStatus === 'Complete') {
+        echo 'Finalized shipments must be reopened before confirming again';
+        exit();
+    }
+
     $type = $_POST['type'] ?? '';
     $ship_destination = $_POST['ship_destination'] ?? '';
     $ship_source = $_POST['ship_source'] ?? '';
@@ -73,9 +90,15 @@ if ($results) {
 
     if (mysqli_num_rows($result) > 0) {
         while ($row = mysqli_fetch_assoc($result)) {
-            $container_id = $row['container_id'];
+            $container_id = (int) $row['container_id'];
 
-            $updateStatus = ($row['status'] == 'Sold') ? 'Sold' : 'Shipped Out';
+            $cRes = mysqli_query($con, "SELECT status FROM bales_container_record WHERE container_id = '$container_id' LIMIT 1");
+            $cStatus = ($cRes && mysqli_num_rows($cRes) > 0) ? (mysqli_fetch_assoc($cRes)['status'] ?? '') : '';
+            // Keep sale-reserved / sold containers; only mark free ones as shipped.
+            $updateStatus = in_array($cStatus, ['Sold', 'Sold-Update'], true) ? $cStatus : 'Shipped Out';
+            if ($updateStatus === 'Sold-Update') {
+                $updateStatus = 'Sold';
+            }
 
             $update = "UPDATE bales_container_record SET status = ?, shipping_expense = ? WHERE container_id = ?";
             $updateStmt = mysqli_prepare($con, $update);

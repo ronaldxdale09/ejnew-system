@@ -13,6 +13,7 @@ if (!$record) {
 
 $status = (string) ($record['status'] ?? 'Draft');
 $editable = plantation_container_editable($status);
+$canReopen = in_array($status, ['Sold', 'Released', 'Shipped Out', 'Awaiting Release'], true);
 $recordedName = htmlspecialchars($_SESSION['full_name'] ?? $name ?? '', ENT_QUOTES, 'UTF-8');
 
 plantation_shell_open(
@@ -39,6 +40,11 @@ plantation_shell_open(
             <button type="button" class="plantation-btn plantation-btn--danger" id="btnVoidContainer">
                 <i class="fas fa-ban"></i> Void
             </button>
+            <?php elseif ($canReopen) : ?>
+            <button type="button" class="plantation-btn plantation-btn--secondary" id="btnReopenContainer">
+                <i class="fas fa-undo"></i> Reopen for Editing
+            </button>
+            <span class="plantation-container-readonly-note"><i class="fas fa-lock"></i> Read-only (<?php echo adm_esc($status); ?>) — reopen to edit</span>
             <?php else : ?>
             <span class="plantation-container-readonly-note"><i class="fas fa-lock"></i> This container is read-only (<?php echo adm_esc($status); ?>).</span>
             <?php endif; ?>
@@ -47,7 +53,11 @@ plantation_shell_open(
 
     <?php if (!$editable) : ?>
     <div class="plantation-notice alert alert-info py-2 mb-3" role="note">
+        <?php if ($canReopen) : ?>
+        Editing is disabled for status <strong><?php echo adm_esc($status); ?></strong>. Use <strong>Reopen for Editing</strong> to unlock safely.
+        <?php else : ?>
         Editing is disabled for containers with status <strong><?php echo adm_esc($status); ?></strong>. Open from the list to view details.
+        <?php endif; ?>
     </div>
     <?php endif; ?>
 

@@ -147,6 +147,29 @@
                     }
                 });
             });
+        } else {
+            $('#btnReopenContainer').on('click', function () {
+                Swal.fire({
+                    icon: 'warning',
+                    title: 'Reopen this container?',
+                    text: 'If it is linked to a completed sale or shipment, reopen that record first. Otherwise this unlocks the container for corrections.',
+                    showCancelButton: true,
+                    confirmButtonColor: '#0dcaf0',
+                    confirmButtonText: 'Yes, reopen',
+                }).then(function (result) {
+                    if (!result.isConfirmed) return;
+                    $.post('function/container.reopen.php', { container_id: containerId }, function (response) {
+                        if (String(response).trim() === 'success') {
+                            Swal.fire({ icon: 'success', title: 'Reopened', text: 'Container is ready for editing.' })
+                                .then(function () { window.location.reload(); });
+                        } else {
+                            Swal.fire({ icon: 'error', title: 'Could not reopen', text: response });
+                        }
+                    }).fail(function () {
+                        Swal.fire({ icon: 'error', title: 'Could not reopen', text: 'Server request failed.' });
+                    });
+                });
+            });
         }
 
         $(document).on('click', '.btn-add-inventory', function () {

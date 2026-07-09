@@ -22,6 +22,8 @@ if (isset($_GET['id'])) {
         $record = $result->fetch_assoc();
 
         $ship_id = isset($record['shipment_id']) ? $record['shipment_id'] : '';
+        $status = $record['status'] ?? 'In Progress';
+        $isLocked = ($status === 'Complete');
 
         $type = isset($record['type']) ? $record['type'] : '';
         $particular = isset($record['particular']) ? $record['particular'] : '';
@@ -100,6 +102,12 @@ if (isset($_GET['id'])) {
                                             class="btn trans-btn btn-secondary ">
                                             <span class="fas fa-arrow-left"></span> Return
                                         </a>
+                                        <?php if (!empty($isLocked)): ?>
+                                        <button type="button" class="btn trans-btn btn-info btnReopen">
+                                            <span class="fas fa-undo"></span> Reopen for Editing
+                                        </button>
+                                        <span class="text-muted small ms-2"><i class="fas fa-lock"></i> Read-only — reopen to edit</span>
+                                        <?php else: ?>
                                         <button type="button" class="btn trans-btn btn-warning btnDraft"><span
                                                 class="fas fa-info-circle"></span> Save as Draft</button>
 
@@ -109,6 +117,7 @@ if (isset($_GET['id'])) {
                                             id="confirmShipment"><span class="fas fa-check"></span>
                                             Confirm
                                             Shipment</button>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
 
@@ -500,9 +509,43 @@ if (isset($_GET['id'])) {
     }
     fetch_container_list();
 
+    <?php if (!empty($isLocked)): ?>
+    $('#shipmentForm input').not('[type=hidden]').prop('readonly', true);
+    $('#shipmentForm textarea').prop('readonly', true);
+    $('#shipmentForm select').prop('disabled', true);
+    $('.selectContainer').hide().prop('disabled', true);
+    $('#selected_container_list').find('button, input').prop('disabled', true);
+    <?php endif; ?>
+
+    $('.btnReopen').on('click', function () {
+        Swal.fire({
+            icon: 'warning',
+            title: 'Reopen this shipment?',
+            text: 'Shipment returns to Draft. Linked containers that are still Shipped Out go back to Released (sold containers stay reserved).',
+            showCancelButton: true,
+            confirmButtonColor: '#0dcaf0',
+            confirmButtonText: 'Yes, reopen'
+        }).then(function (result) {
+            if (!result.isConfirmed) return;
+            $.post('function/bale_shipment/shipment.reopen.php', { ship_id: <?php echo (int) $id; ?> }, function (response) {
+                if (String(response).trim() === 'success') {
+                    Swal.fire({ icon: 'success', title: 'Reopened', text: 'Shipment is ready for editing.' })
+                        .then(function () { window.location.reload(); });
+                } else {
+                    Swal.fire({ icon: 'error', title: 'Could not reopen', text: response });
+                }
+            }).fail(function () {
+                Swal.fire({ icon: 'error', title: 'Could not reopen', text: 'Server request failed.' });
+            });
+        });
+    });
 
     // BUTTON SCRIPT TO DISPLAY THE AVAILABLE BALES CONTAINER
     $('.selectContainer').on('click', function () {
+        if ($('#ship_destination').prop('readonly')) {
+            Swal.fire({ icon: 'warning', title: 'Locked', text: 'Reopen this shipment before editing.' });
+            return;
+        }
         $tr = $(this).closest('tr');
 
         var data = $tr.children("td").map(function () {
@@ -529,32 +572,20 @@ if (isset($_GET['id'])) {
     });
 
     $('.confirmShipment').on('click', function () {
-        $tr = $(this).closest('tr');
-
-        var data = $tr.children("td").map(function () {
-            return $(this).text();
-        }).get();
-
-
-        var container_id = <?php echo $id ?>;
-
+        if ($('#ship_destination').prop('readonly')) {
+            Swal.fire({ icon: 'warning', title: 'Locked', text: 'Reopen this shipment before editing.' });
+            return;
+        }
         $('#confirmModal').modal('show');
-
     });
 
 
     $('.btnDraft').on('click', function () {
-        $tr = $(this).closest('tr');
-
-        var data = $tr.children("td").map(function () {
-            return $(this).text();
-        }).get();
-
-
-        var container_id = <?php echo $id ?>;
-
+        if ($('#ship_destination').prop('readonly')) {
+            Swal.fire({ icon: 'warning', title: 'Locked', text: 'Reopen this shipment before editing.' });
+            return;
+        }
         $('#draftModal').modal('show');
-
     });
 
     function calculateShippingExpenses() {

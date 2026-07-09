@@ -25,8 +25,10 @@ $record = $result->fetch_assoc();
 $stmt->close();
 
 $status = $record['status'] ?? 'In Progress';
-$lockedStatuses = ['Sold', 'Sold-Update', 'Shipped Out', 'Complete'];
+// Sold-Update is intentionally editable (sale-reserved correction state).
+$lockedStatuses = ['Sold', 'Shipped Out', 'Complete'];
 $isLocked = in_array($status, $lockedStatuses, true);
+$canReopen = $isLocked;
 
 $fmt = static function ($val, $dec = 2) {
     return number_format((float) ($val ?? 0), $dec);
@@ -69,14 +71,14 @@ $pageConfig = [
         'Complete' => 'bg-success',
         'Shipped Out' => 'bg-dark text-white',
     ]); ?>
-    <?php if (!$isLocked): ?>
     <span class="sales-detail-toolbar__spacer"></span>
+    <?php if ($canReopen): ?>
+    <button type="button" class="btn btn-info btn-sm btnReopen"><i class="fas fa-undo"></i> Reopen for Editing</button>
+    <span class="text-muted small"><i class="fas fa-lock"></i> Read-only — reopen to edit</span>
+    <?php elseif (!$isLocked): ?>
     <button type="button" class="btn btn-outline-danger btn-sm btnVoid"><i class="fas fa-trash"></i> Delete</button>
     <button type="button" class="btn btn-warning btn-sm btnDraft"><i class="fas fa-save"></i> Save Draft</button>
     <button type="button" class="btn btn-success btn-sm confirmContainer"><i class="fas fa-check"></i> Confirm</button>
-    <?php else: ?>
-    <span class="sales-detail-toolbar__spacer"></span>
-    <span class="text-muted small"><i class="fas fa-lock"></i> Read-only — container is finalized</span>
     <?php endif; ?>
 </div>
 
