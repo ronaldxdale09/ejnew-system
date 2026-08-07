@@ -118,12 +118,19 @@
             if (row.status === 'Awaiting Release') {
                 $('#releaseButton').show();
                 $('#editButton').show();
+                $('#reopenButton').hide();
             } else if (row.status === 'Draft' || row.status === 'In Progress' || row.status === 'Sold-Update') {
                 $('#releaseButton').hide();
                 $('#editButton').show();
+                $('#reopenButton').hide();
+            } else if (row.status === 'Released' || row.status === 'Shipped Out' || row.status === 'Sold') {
+                $('#releaseButton').hide();
+                $('#editButton').hide();
+                $('#reopenButton').show();
             } else {
                 $('#releaseButton').hide();
                 $('#editButton').hide();
+                $('#reopenButton').hide();
             }
 
             showBalesLoading();
@@ -142,6 +149,61 @@
                     );
                 },
             });
+        });
+
+        function reopenContainer(containerId, status) {
+            if (!containerId) {
+                return;
+            }
+            var stepsBack = status === 'Shipped Out';
+            Swal.fire({
+                icon: 'warning',
+                title: 'Reopen container #' + containerId + '?',
+                text: stepsBack
+                    ? 'This steps the container back from Shipped Out to Released. If it is on a completed shipment, reopen the shipment first.'
+                    : 'This unlocks the container for corrections. If it is linked to a completed sale or shipment, reopen that record first.',
+                showCancelButton: true,
+                confirmButtonColor: '#0dcaf0',
+                confirmButtonText: 'Yes, reopen',
+            }).then(function (result) {
+                if (!result.isConfirmed) {
+                    return;
+                }
+                $.post('function/container.reopen.php', { container_id: containerId }, function (response) {
+                    if (String(response).trim() === 'success') {
+                        Swal.fire({
+                            icon: 'success',
+                            title: 'Reopened',
+                            text: stepsBack
+                                ? 'Container is back to Released. Reopen it again if you need to edit its contents.'
+                                : 'Container is ready for editing.',
+                            timer: 1600,
+                            showConfirmButton: true,
+                        }).then(function () {
+                            if (stepsBack) {
+                                window.location.reload();
+                            } else {
+                                window.location.href = 'container.php?id=' + containerId;
+                            }
+                        });
+                    } else {
+                        Swal.fire({ icon: 'error', title: 'Could not reopen', text: String(response) });
+                    }
+                }).fail(function () {
+                    Swal.fire({ icon: 'error', title: 'Could not reopen', text: 'Server request failed.' });
+                });
+            });
+        }
+
+        $(document).on('click', '.btn-reopen-container', function () {
+            var row = readRow($(this).closest('tr'));
+            reopenContainer(row.containerId, row.status);
+        });
+
+        $(document).on('click', '#reopenButton', function () {
+            var containerId = $('#v_id').val();
+            var status = $('#v_status_badge').text().trim();
+            reopenContainer(containerId, status);
         });
     });
 })(jQuery);

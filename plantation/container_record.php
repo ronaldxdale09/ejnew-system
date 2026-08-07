@@ -104,6 +104,7 @@ include 'modal/modal_container.php';
                 $status = (string) ($row['status'] ?? '');
                 $statusRank = plantation_container_status_sort_rank($status);
                 $editable = plantation_container_editable($status);
+                $canReopen = !$editable && in_array($status, ['Sold', 'Released', 'Shipped Out'], true);
                 $withdrawal = !empty($row['withdrawal_date']) ? date('M d, Y', strtotime($row['withdrawal_date'])) : '—';
                 $withdrawalSort = !empty($row['withdrawal_date']) ? strtotime($row['withdrawal_date']) : 0;
                 ?>
@@ -119,7 +120,7 @@ include 'modal/modal_container.php';
                 ]); ?>>
                     <td data-order="<?php echo $statusRank; ?>" data-search="<?php echo adm_esc($status); ?>"><?php echo plantation_container_status_badge($status); ?></td>
                     <td data-order="<?php echo $conId; ?>">
-                        <?php if ($editable) : ?>
+                        <?php if ($editable || $canReopen) : ?>
                         <a href="container.php?id=<?php echo $conId; ?>" class="plantation-record-link">#<?php echo $conId; ?></a>
                         <?php else : ?>
                         <span class="plantation-record-ref">#<?php echo $conId; ?></span>
@@ -139,6 +140,10 @@ include 'modal/modal_container.php';
                             <a href="container.php?id=<?php echo $conId; ?>" class="btn btn-outline-primary" title="Edit container">
                                 <i class="fas fa-pen"></i>
                             </a>
+                            <?php elseif ($canReopen) : ?>
+                            <button type="button" class="btn btn-outline-info btn-reopen-container" title="Reopen for editing">
+                                <i class="fas fa-undo"></i>
+                            </button>
                             <?php endif; ?>
                             <button type="button" class="btn btn-outline-secondary btn-view-container" title="View details">
                                 <i class="fas fa-eye"></i>

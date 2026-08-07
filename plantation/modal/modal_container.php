@@ -113,6 +113,7 @@ $today = date('Y-m-d');
                 </div>
                 <div class="modal-footer plantation-view-modal__footer">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-sm btn-outline-info" id="reopenButton" style="display:none;"><i class="fas fa-undo"></i> Reopen for Editing</button>
                     <button type="submit" class="btn btn-sm btn-warning" id="editButton" name="edit"><i class="fas fa-pen"></i> Open to Edit</button>
                     <button type="submit" class="btn btn-sm btn-primary" id="releaseButton" name="released"><i class="fas fa-shipping-fast"></i> Release Container</button>
                 </div>
