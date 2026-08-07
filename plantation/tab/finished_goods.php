@@ -320,12 +320,11 @@
 
     });
 
-    document.getElementById('btnMarkCompleteBale').addEventListener('click', function() {
-
+    // The produced modal is included after this script, so bind through the document
+    // instead of getElementById (the elements do not exist yet at parse time).
+    $(document).on('click', '#btnMarkCompleteBale', function() {
 
         var recording_id = parseFloat($("#prod_rec_id").val().replace(/,/g, "")) || 0;
-
-        console.log(recording_id)
 
         Swal.fire({
             title: 'Confirm Completion',
@@ -351,6 +350,14 @@
                         }).then(function() {
                             location.reload(); // This will refresh the page
                         });
+                    },
+                    error: function() {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Something went wrong',
+                            text: 'The record could not be completed. Please try again.',
+                            showConfirmButton: true
+                        });
                     }
                 });
             }
@@ -359,9 +366,19 @@
 
     });
 
-    document.getElementById('btnProdTransPressing').addEventListener('click', function() {
+    $(document).on('click', '#btnProdTransPressing', function() {
 
         var recording_id = parseFloat($("#prod_rec_id").val().replace(/,/g, "")) || 0;
+
+        if (!recording_id) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Missing Record',
+                text: 'No recording ID was found for this bale record.',
+                showConfirmButton: true
+            });
+            return;
+        }
 
         // Check if the recording_id is in a container
         $.ajax({
@@ -371,7 +388,7 @@
                 recording_id: recording_id,
             },
             success: function(data) {
-                if (data == 'in_container') { // Assuming this is the response for a bale in container
+                if ($.trim(data) == 'in_container') { // Assuming this is the response for a bale in container
                     Swal.fire({
                         icon: 'error',
                         title: 'Bale in Container',
@@ -395,13 +412,46 @@
                                     recording_id: recording_id,
                                 },
                                 success: function(data) {
+                                    var response = $.trim(data);
+
+                                    if (response == 'success') {
+                                        Swal.fire({
+                                            icon: 'success',
+                                            title: 'Bale has been Transferred to Pressing',
+                                            showConfirmButton: true,
+                                            timer: 1500
+                                        }).then(function() {
+                                            window.location.href = 'recording.php?tab=4'; // Redirect to the specified URL
+                                        });
+                                    } else if (response == 'in_container') {
+                                        Swal.fire({
+                                            icon: 'error',
+                                            title: 'Bale in Container',
+                                            text: 'Some of the bales with this recording ID are already in the container. Please remove the bale selection from the container before proceeding.',
+                                            showConfirmButton: true
+                                        });
+                                    } else if (response == 'has_sold') {
+                                        Swal.fire({
+                                            icon: 'error',
+                                            title: 'Bales Already Deducted',
+                                            text: 'Some bales in this record have already been sold or deducted from inventory, so it can no longer be returned to pressing.',
+                                            showConfirmButton: true
+                                        });
+                                    } else {
+                                        Swal.fire({
+                                            icon: 'error',
+                                            title: 'Transfer Failed',
+                                            text: 'The record could not be returned to pressing. Please try again.',
+                                            showConfirmButton: true
+                                        });
+                                    }
+                                },
+                                error: function() {
                                     Swal.fire({
-                                        icon: 'success',
-                                        title: 'Bale has been Transfered to Pressing',
-                                        showConfirmButton: true,
-                                        timer: 1500
-                                    }).then(function() {
-                                        window.location.href = 'recording.php?tab=4'; // Redirect to the specified URL
+                                        icon: 'error',
+                                        title: 'Transfer Failed',
+                                        text: 'The record could not be returned to pressing. Please try again.',
+                                        showConfirmButton: true
                                     });
                                 }
                             });
