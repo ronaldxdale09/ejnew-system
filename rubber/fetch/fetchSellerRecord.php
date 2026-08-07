@@ -7,7 +7,8 @@ $locEsc = mysqli_real_escape_string($con, $loc);
 $request = $_POST;
 $searchValue = trim($request['search']['value'] ?? '');
 
-$sortColumns = ['id', 'name', 'address', 'contact'];
+// Indexed to match the visible table columns: 0 image, 1 code, 2 name, 3 address, 4 contact.
+$sortColumns = ['id', 'id', 'name', 'address', 'contact'];
 
 [$start, $length] = rubber_ssp_paging($request, 30);
 [$orderCol, $orderDir] = rubber_ssp_sort($request, $sortColumns, 'name', 'ASC');
@@ -34,6 +35,12 @@ while ($row = mysqli_fetch_assoc($result)) {
         'name' => $h($row['name'] ?? ''),
         'address' => $h($row['address'] ?? ''),
         'contact' => $h($row['contact'] ?? ''),
+        'action' => '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-seller"'
+            . ' data-id="' . (int) ($row['id'] ?? 0) . '"'
+            . ' data-name="' . $h($row['name'] ?? '') . '"'
+            . ' data-address="' . $h($row['address'] ?? '') . '"'
+            . ' data-contact="' . $h($row['contact'] ?? '') . '"'
+            . ' title="Edit supplier"><i class="fas fa-pen"></i></button>',
     ];
 }
 

@@ -12,7 +12,8 @@
                     { data: 'code', orderable: false, searchable: false },
                     { data: 'name' },
                     { data: 'address' },
-                    { data: 'contact' }
+                    { data: 'contact' },
+                    { data: 'action', orderable: false, searchable: false, className: 'text-end' }
                 ],
                 order: [[2, 'asc']],
                 paging: true,

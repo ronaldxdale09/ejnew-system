@@ -18,6 +18,7 @@ rubber_page_begin('Supplier List', 'Rubber sellers and contact information', 'Se
                 <th scope="col">Name</th>
                 <th scope="col">Address</th>
                 <th scope="col">Contact Information</th>
+                <th scope="col" class="text-end">Actions</th>
             </tr>
         </thead>
         <tbody></tbody>
