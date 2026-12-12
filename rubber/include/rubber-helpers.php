@@ -184,17 +184,18 @@ if (!function_exists('rubber_planta_status_badge')) {
 if (!function_exists('rubber_seller_options')) {
     function rubber_seller_options(mysqli $con, string $loc): string
     {
+        $stmt = $con->prepare('SELECT id,name FROM rubber_seller WHERE loc=? ORDER BY name,id');
+        $stmt->bind_param('s', $loc);
+        $stmt->execute();
+        $rows = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
+        $counts = array_count_values(array_map(fn($row)=>strtolower(trim((string)$row['name'])), $rows));
         $html = '';
-        $locEsc = mysqli_real_escape_string($con, $loc);
-        $result = mysqli_query($con, "SELECT name FROM rubber_seller WHERE loc='$locEsc' ORDER BY name ASC");
-        if (!$result) {
-            return $html;
-        }
-        while ($row = mysqli_fetch_assoc($result)) {
-            $name = htmlspecialchars($row['name'] ?? '', ENT_QUOTES, 'UTF-8');
-            if ($name !== '') {
-                $html .= '<option value="' . $name . '">' . $name . '</option>';
-            }
+        foreach ($rows as $row) {
+            $name = htmlspecialchars((string)$row['name'], ENT_QUOTES, 'UTF-8');
+            if ($name === '') continue;
+            $id = (int)$row['id'];
+            $suffix = $counts[strtolower(trim($row['name']))] > 1 ? ' (#'.$id.')' : '';
+            $html .= '<option data-seller-id="'.$id.'" value="'.$name.'">'.$name.$suffix.'</option>';
         }
         return $html;
     }

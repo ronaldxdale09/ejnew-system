@@ -255,7 +255,7 @@ while ($row = mysqli_fetch_assoc($q_types)) {
 </div>
 
 <!-- SCRIPTS FOR CHARTS -->
-<script>
+<script data-report-chart>
     // 1. TREND CHART
     const ctxTrend = document.getElementById('expenseTrendChart').getContext('2d');
     new Chart(ctxTrend, {

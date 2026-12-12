@@ -1,5 +1,6 @@
 <?php
 include 'include/header.php';
+require_once __DIR__.'/function/purchase-support.php';
 include 'include/navbar.php';
 
 $transId = isset($_GET['id']) ? (int) preg_replace('~\D~', '', (string) $_GET['id']) : 0;
@@ -7,9 +8,9 @@ $record = null;
 $initData = null;
 
 if ($transId > 0) {
-    $stmt = $con->prepare('SELECT * FROM rubber_transaction WHERE id = ? LIMIT 1');
+    $stmt = $con->prepare('SELECT * FROM rubber_transaction WHERE id = ? AND loc = ? LIMIT 1');
     if ($stmt) {
-        $stmt->bind_param('i', $transId);
+        $stmt->bind_param('is', $transId, $loc);
         $stmt->execute();
         $result = $stmt->get_result();
         $record = $result->fetch_assoc() ?: null;
@@ -47,15 +48,30 @@ if (!isset($_SESSION['transaction']) || $_SESSION['transaction'] === '') {
     $_SESSION['transaction'] = 'ONGOING';
 }
 
-$sessionStatus = strtoupper((string) ($_SESSION['transaction'] ?? 'ONGOING'));
+$sessionStatus = !empty($record['seller']) && (float)$record['total_amount'] > 0 ? 'COMPLETED' : 'ONGOING';
 $sellerList = rubber_seller_options($con, $loc);
 $contractList = rubber_wet_contract_options($con, $loc);
+if ($record && !empty($record['contract']) && $record['contract'] !== 'SPOT') {
+    $number = $record['contract'];
+    $stmt = $con->prepare("SELECT balance,contract_quantity FROM rubber_contract WHERE loc=? AND type='WET' AND contract_no=?");
+    $stmt->bind_param('ss', $loc, $number);
+    $stmt->execute();
+    $terms = $stmt->get_result()->fetch_assoc();
+    $initData['balance'] = round(($terms['balance'] ?? 0) + $record['total_weight_1'], 2);
+    $initData['quantity'] = $terms['contract_quantity'] ?? '';
+    $escaped = htmlspecialchars($number, ENT_QUOTES, 'UTF-8');
+    if (!str_contains($contractList, 'value="'.$escaped.'"')) {
+        $contractList .= '<option value="'.$escaped.'">'.$escaped.'</option>';
+    }
+}
 $today = date('Y-m-d');
 $pageDate = $record['date'] ?? $today;
 $statusBadge = rubber_transaction_status_badge($sessionStatus);
 ?>
 <?php rubber_page_begin('Cuplump Purchase', 'Record wet rubber / cuplump purchase transaction', 'Purchase Entry'); ?>
 <script>
+window.purchaseVersion = <?php echo json_encode(purchase_version($record ?? [])); ?>;
+window.purchaseSellerId = <?php echo (int)($record['ejn_seller_id'] ?? 0); ?>;
 window.RUBBER_CA_AJAX = true;
 window.RUBBER_CA_DEFAULTS = {
     category: 'Rubber',

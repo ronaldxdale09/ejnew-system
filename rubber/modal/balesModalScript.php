@@ -1,31 +1,5 @@
 <script>
-$('#confirm').click(function() {
-    var ca = $("#cash_advance").val().replace(/,/g, '');
-    var available_ca = $("#total_ca").val().replace(/,/g, '');
-    var status = null;
-
-
-    ////////////// FETCH TRANSACTION STATUS
-    function callback(response) {
-        status = response;
-
-    }
-    $.ajax({
-        'async': false,
-        url: "modal/fetch/fetch_status.php",
-        type: "POST",
-        data: {
-            ca: ca
-        },
-        cache: false,
-        success: function(state) {
-            console.log(state);
-            callback(state)
-
-        }
-    });
-    ////////////////////////////////////////
-
+$('#confirm').click(async function() {
     if (!document.getElementById('total_amount').value ||
         !document.getElementById('date').value ||   !document.getElementById('price_1').value ||
         !$("#name").val()
@@ -57,7 +31,13 @@ $('#confirm').click(function() {
         }
 
         if (typeof window.syncBalesCashAdvanceBeforeSubmit === 'function') {
-            var availablePool = window.syncBalesCashAdvanceBeforeSubmit();
+            var availablePool;
+            try {
+                availablePool = await window.syncBalesCashAdvanceBeforeSubmit();
+            } catch (error) {
+                Swal.fire('Balance unavailable', 'Review the selected seller and retry.', 'error');
+                return;
+            }
             var requestedCa = parseFloat(String($("#cash_advance").val() || '').replace(/,/g, '')) || 0;
             if (requestedCa > availablePool + 0.0001) {
                 Swal.fire({

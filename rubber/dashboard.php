@@ -2,49 +2,18 @@
    include('include/header.php');
    include "include/navbar.php";
 
-   $sql  = mysqli_query($con, "SELECT   year(date) as year,month(date) as month,sum(net_weight) as month_total 
-   from rubber_transaction  where loc='$loc'  group by year(date), month(date) ORDER BY ID DESC");
-   $sumPurchaced_wet = mysqli_fetch_array($sql);
-   $monthNum  = $sumPurchaced_wet["month"];
-   $dateObj   = DateTime::createFromFormat('!m', $monthNum);
-
-
-   $sql  = mysqli_query($con, "SELECT   year(date) as year,month(date) as month,sum(amount_paid) as amount_purchased 
-   from rubber_transaction  where loc='$loc'   group by year(date), month(date) ORDER BY ID DESC");
-   $sumAmountPurchased = mysqli_fetch_array($sql);
-
-   /////////////////
-
-   $sql  = mysqli_query($con, "SELECT   year(date) as year,month(date) as month,sum(total_net_weight) as month_total 
-   from bales_transaction  where loc='$loc'   group by year(date), month(date) ORDER BY ID DESC");
-   $sumPurchaced_bales = mysqli_fetch_array($sql);
-   $monthNum  = $sumPurchaced_bales["month"];
-   $dateObj   = DateTime::createFromFormat('!m', $monthNum);
- 
-
-   $sql  = mysqli_query($con, "SELECT   year(date) as year,month(date) as month,sum(amount_paid) as amount_purchased 
-   from bales_transaction   where loc='$loc'  group by year(date), month(date) ORDER BY ID DESC");
-   $sumAmountPurchased_bales = mysqli_fetch_array($sql);
-
-
-   //PENDING CONTRACT
-   $sql = mysqli_query($con,"SELECT * FROM rubber_contract where  loc='$loc' AND  status='WET' AND status='PENDING' OR status='UPDATED' ");
-   $contract_wet=mysqli_num_rows($sql);
-
-   $sql = mysqli_query($con,"SELECT * FROM rubber_contract where  loc='$loc' AND  status='BALES' AND  status='PENDING' OR status='UPDATED'");
-   $contract_bales=mysqli_num_rows($sql);
-
-//    cash advance
-
-   $sql = mysqli_query($con, "SELECT SUM(cash_advance) AS total_ca from rubber_seller where loc='$loc'  "); 
-   $ca_wet = mysqli_fetch_array($sql);
-
-   
-   $sql = mysqli_query($con, "SELECT SUM(bales_cash_advance) AS total_ca from rubber_seller  where loc='$loc' "); 
-   $ca_bales = mysqli_fetch_array($sql);
+require_once __DIR__ . '/include/dashboard-data.php';
+$period = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
+$stats = rubber_dashboard_data($con, $loc, $period);
+$sumPurchaced_wet = $sumAmountPurchased = $stats['wet'];
+$sumPurchaced_bales = $sumAmountPurchased_bales = $stats['bales'];
+$contract_wet = $stats['contracts']['wet'];
+$contract_bales = $stats['contracts']['bales'];
+$ca_wet = ['total_ca'=>$stats['ca']['wet']];
+$ca_bales = ['total_ca'=>$stats['ca']['bales']];
 
 rubber_shell_open('Dashboard', 'Rubber purchasing overview');
-$periodLabel = date('F Y');
+$periodLabel = $period->format('F Y');
 ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <input type="hidden" id="selected-cart" value="">
@@ -148,19 +117,10 @@ wet_line = document.getElementById("wet_line");
 bales_bar = document.getElementById("bales_bar");
 
 <?php
-   $currentMonth = date("m");
-   $currentDay = date("d");
-   $currentYear = date("Y");
-   
-   $today = $currentYear . "-" . $currentMonth . "-" . $currentDay;
-   
-                $purchased_count = mysqli_query($con,"SELECT year(date) as year ,MONTHNAME(date) as monthname,sum(net_weight) as month_total from rubber_transaction WHERE year(date)='$currentYear' AND loc='$loc'  group by month(date) ORDER BY date");        
-                if($purchased_count->num_rows > 0) {
-                  foreach($purchased_count as $data) {
-                      $month[] = $data['monthname'];
-                      $amount[] = $data['month_total'];
-                  }
-              }
+$month = array_keys($stats['wet_chart']);
+$amount = array_values($stats['wet_chart']);
+$month_bales = array_keys($stats['bales_chart']);
+$bales = array_values($stats['bales_chart']);
         ?>
 
 new Chart(wet_line, {
@@ -187,26 +147,12 @@ new Chart(wet_line, {
 });
 
 
-<?php
-   $Bales_currentYear = date("Y");
-   $Bales_currentMonth = date("m");
-             
-            $bales_count = mysqli_query($con,"SELECT year(date) as year ,MONTHNAME(date) as monthname,sum(bales_compute) as month_total from bales_transaction WHERE
-             year(date)='$Bales_currentYear'   and loc='$loc' group by month(date) ORDER BY date");        
-            if($bales_count->num_rows > 0) {
-                foreach($bales_count as $b_data) {
-                    $month_bales[] = $b_data['monthname'];
-                    $bales[] = $b_data['month_total'];
-                }
-            }
-        ?>
-
 new Chart(bales_bar, {
     options: {
         plugins: {
             title: {
                 display: true,
-                text: 'Monthly Total Bales Purchased',
+                text: 'Monthly Bales Purchased (kg)',
             },
         },
     },

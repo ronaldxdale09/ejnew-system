@@ -28,6 +28,16 @@ function sendResponse($success, $message, $data = null) {
     return false; // Continue with traditional flow
 }
 
+if (isset($_POST['add']) || isset($_POST['update'])) {
+    $day = trim((string)($_POST['date'] ?? ''));
+    $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $day);
+    if (!$parsed || $parsed->format('Y-m-d') !== $day) {
+        sendResponse(false, 'Enter a valid expense date.');
+        http_response_code(422);
+        exit('Enter a valid expense date.');
+    }
+}
+
 if (isset($_POST['add'])) {
     // Validate required fields
     $required = ['date', 'voucher', 'particular', 'category', 'type', 'amount', 'total_amount'];

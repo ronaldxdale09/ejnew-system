@@ -68,6 +68,8 @@
 
         var id = purchaseId();
         return {
+            version: window.purchaseVersion,
+            seller_id: $('#name').find('option:selected').attr('data-seller-id') || 0,
             m_invoice: id,
             purchase_id: id,
             m_name: fieldVal('name'),
@@ -126,10 +128,6 @@
 
             var $btn = $(this).prop('disabled', true);
 
-            if (typeof window.syncBalesCashAdvanceBeforeSubmit === 'function') {
-                window.syncBalesCashAdvanceBeforeSubmit();
-            }
-
             var payload = collectPurchasePayload();
 
             $.ajax({
@@ -139,11 +137,11 @@
                 timeout: 30000
             }).done(function (result) {
                 var text = (result || '').toString().trim();
-                if (text.indexOf('ERROR:') === 0) {
+                if (text !== 'updated' && text !== 'success') {
                     Swal.fire({
                         icon: 'error',
                         title: 'Transaction failed',
-                        text: text.replace(/^ERROR:\s*/, '')
+                        text: text.startsWith('ERROR:') ? text.slice(6).trim() : 'Check the invoice before retrying.'
                     });
                     return;
                 }

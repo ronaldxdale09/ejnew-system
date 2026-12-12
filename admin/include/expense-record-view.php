@@ -8,18 +8,17 @@ if (!isset($expenseLocation, $expensePageTitle)) {
 }
 
 $source = $expenseLocation;
-$currentMonth = date('n');
-$currentYear = date('Y');
 
-$sql = mysqli_query($con, "SELECT SUM(amount) AS total FROM ledger_expenses WHERE DATE(`date`) = CURDATE() AND location='$source'");
-$expense_today = mysqli_fetch_array($sql);
-
-$getMonthTotal = mysqli_query($con, "SELECT YEAR(date) AS year, MONTH(date) AS month, SUM(amount) AS month_total
-    FROM ledger_expenses WHERE (MONTH(date) = '$currentMonth' AND YEAR(date) = '$currentYear') AND location='$source' GROUP BY YEAR(date), MONTH(date)");
-$expense_month = mysqli_fetch_array($getMonthTotal);
-
-$getYearTotal = mysqli_query($con, "SELECT SUM(amount) AS year_total FROM ledger_expenses WHERE YEAR(date) = '$currentYear' AND location='$source'");
-$expense_year = mysqli_fetch_array($getYearTotal);
+require_once __DIR__ . '/../../ledger/expense/data.php';
+$period = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
+$currentMonth = $period->format('n');
+$currentYear = $period->format('Y');
+$net = ledger_expense_kpis($con, $source, $period, true);
+$gross = $net['gross'];
+$detail = static function ($key) use ($gross,$net) {
+    $amount = (float)$gross[$key];
+    return 'Gross '.adm_peso($amount,2).' · Deductions '.adm_peso($amount-$net[$key],2);
+};
 
 $res = mysqli_query($con, "SELECT * FROM category_expenses WHERE source='$source'");
 $category = '';
@@ -32,12 +31,12 @@ while ($array = mysqli_fetch_array($res)) {
 <script src="https://cdn.datatables.net/plug-ins/1.12.1/api/sum().js"></script>
 
 <div class="main-content admin-page">
-    <?php adm_page_header($expensePageTitle, 'Track and filter operating expenses — all amounts in Philippine Peso (₱).', [$source]); ?>
+    <?php adm_page_header($expensePageTitle, 'Track and filter operating expenses — net amounts after deductions in Philippine Peso (₱).', [$source]); ?>
 
     <?php adm_kpi_strip([
-        ['label' => 'Today', 'value' => adm_peso($expense_today['total'] ?? 0), 'sub' => date('M j, Y'), 'variant' => 'green'],
-        ['label' => 'This Month', 'value' => adm_peso($expense_month['month_total'] ?? 0), 'sub' => date('F'), 'variant' => 'red'],
-        ['label' => 'This Year', 'value' => adm_peso($expense_year['year_total'] ?? 0), 'sub' => date('Y'), 'variant' => 'gold'],
+        ['label' => 'Today · Net', 'value' => adm_peso($net['today'], 2), 'sub' => $detail('today'), 'variant' => 'green'],
+        ['label' => 'This Month · Net', 'value' => adm_peso($net['month'], 2), 'sub' => $detail('month'), 'variant' => 'red'],
+        ['label' => 'This Year · Net', 'value' => adm_peso($net['year'], 2), 'sub' => $detail('year'), 'variant' => 'gold'],
     ]); ?>
 
     <div class="adm-toolbar">

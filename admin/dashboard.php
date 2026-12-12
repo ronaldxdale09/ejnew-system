@@ -159,9 +159,9 @@ include 'dashboard/dashboard_computation.php';
         <div class="adm-card">
             <div class="adm-card__body">
                 <div class="adm-tab-panel active" data-adm-panel="sales"><?php include 'tab/report.sales.php'; ?></div>
-                <div class="adm-tab-panel" data-adm-panel="inventory"><?php include 'tab/report.inventory.php'; ?></div>
-                <div class="adm-tab-panel" data-adm-panel="expense"><?php include 'tab/report.expense.php'; ?></div>
-                <div class="adm-tab-panel" data-adm-panel="copra"><?php include 'tab/report.copra.php'; ?></div>
+                <div class="adm-tab-panel" data-adm-panel="inventory" data-deferred></div>
+                <div class="adm-tab-panel" data-adm-panel="expense" data-deferred></div>
+                <div class="adm-tab-panel" data-adm-panel="copra" data-deferred></div>
             </div>
         </div>
     </section>

@@ -15,6 +15,7 @@
 
             var $form = $(this);
             var $btn = $form.find('[type="submit"][name="submit"]').prop('disabled', true);
+            $form.find('[name="seller_id"]').val($form.find('[name="name"] option:selected').attr('data-seller-id') || 0);
             var payload = $form.serializeArray();
 
             payload.push({ name: 'ajax', value: '1' });

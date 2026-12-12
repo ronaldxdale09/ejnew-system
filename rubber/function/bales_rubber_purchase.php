@@ -1,5 +1,7 @@
 <?php
-include 'db.php';
+require_once __DIR__.'/db.php';
+require_once __DIR__.'/purchase-support.php';
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
 
 function bales_post(string $key, $default = ''): string
 {
@@ -12,7 +14,7 @@ function bales_post(string $key, $default = ''): string
 
 function bales_num(string $key): float
 {
-    return (float) str_replace(',', '', bales_post($key, '0'));
+    return purchase_value(bales_post($key, '0'));
 }
 
 function bales_esc(string $value): string
@@ -39,128 +41,7 @@ function bales_is_completed_record(array $row): bool
         && (float) ($row['total_amount'] ?? 0) > 0;
 }
 
-function bales_delivery_weight(float $totalNetWeight, float $entry): float
-{
-    return $totalNetWeight > 0 ? $totalNetWeight : $entry;
-}
-
-function bales_contract_apply(mysqli $con, string $contractNo, string $locEsc, float $weightDelta): void
-{
-    if ($contractNo === '' || strcasecmp($contractNo, 'SPOT') === 0 || abs($weightDelta) < 0.0001) {
-        return;
-    }
-
-    $contractEsc = bales_esc($contractNo);
-    $result = mysqli_query(
-        $con,
-        "SELECT delivered, balance FROM rubber_contract
-         WHERE contract_no='$contractEsc' AND type='BALES' AND loc='$locEsc' LIMIT 1"
-    );
-    $info = $result ? mysqli_fetch_assoc($result) : null;
-
-    if (!$info) {
-        throw new Exception('Contract not found: ' . $contractNo);
-    }
-
-    $delivered = (float) ($info['delivered'] ?? 0) + $weightDelta;
-    $balance = (float) ($info['balance'] ?? 0) - $weightDelta;
-    $status = abs($balance) < 0.0001 ? 'COMPLETED' : 'UPDATED';
-
-    if (!mysqli_query(
-        $con,
-        "UPDATE rubber_contract
-         SET delivered='$delivered', balance='$balance', status='$status'
-         WHERE contract_no='$contractEsc' AND type='BALES' AND loc='$locEsc'"
-    )) {
-        throw new Exception('Failed to update contract: ' . mysqli_error($con));
-    }
-}
-
-function bales_get_seller_balances(mysqli $con, string $seller, string $locEsc): array
-{
-    $sellerEsc = bales_esc($seller);
-    $row = mysqli_query(
-        $con,
-        "SELECT bales_cash_advance, cash_advance
-         FROM rubber_seller
-         WHERE name='$sellerEsc' AND loc='$locEsc'
-         LIMIT 1"
-    );
-    $data = $row ? mysqli_fetch_assoc($row) : null;
-
-    if (!$data) {
-        throw new Exception('Seller not found: ' . $seller);
-    }
-
-    $bales = (float) ($data['bales_cash_advance'] ?? 0);
-    $wet = (float) ($data['cash_advance'] ?? 0);
-
-    return [
-        'bales' => $bales,
-        'wet' => $wet,
-        'total' => $bales + $wet,
-    ];
-}
-
-function bales_ca_error_message(array $bal, float $extraCredit, float $requested): string
-{
-    $available = $bal['total'] + $extraCredit;
-
-    return sprintf(
-        'Cash advance deduction (PHP %s) exceeds available balance (PHP %s bales + PHP %s cuplump = PHP %s total). Add cash advance or reduce the deduction.',
-        number_format($requested, 2),
-        number_format($bal['bales'], 2),
-        number_format($bal['wet'], 2),
-        number_format($available, 2)
-    );
-}
-
-function bales_credit_seller_ca(mysqli $con, string $seller, string $locEsc, float $amount): void
-{
-    if ($seller === '' || abs($amount) < 0.0001) {
-        return;
-    }
-
-    $bal = bales_get_seller_balances($con, $seller, $locEsc);
-    $newBales = $bal['bales'] + $amount;
-    $sellerEsc = bales_esc($seller);
-
-    if (!mysqli_query(
-        $con,
-        "UPDATE rubber_seller SET bales_cash_advance='$newBales' WHERE name='$sellerEsc' AND loc='$locEsc'"
-    )) {
-        throw new Exception('Failed to restore seller cash advance: ' . mysqli_error($con));
-    }
-}
-
-function bales_debit_seller_ca(mysqli $con, string $seller, string $locEsc, float $amount): void
-{
-    if ($seller === '' || abs($amount) < 0.0001) {
-        return;
-    }
-
-    $bal = bales_get_seller_balances($con, $seller, $locEsc);
-    if ($amount > $bal['total'] + 0.0001) {
-        throw new Exception(bales_ca_error_message($bal, 0, $amount));
-    }
-
-    $fromBales = min($amount, $bal['bales']);
-    $fromWet = $amount - $fromBales;
-    $newBales = $bal['bales'] - $fromBales;
-    $newWet = $bal['wet'] - $fromWet;
-    $sellerEsc = bales_esc($seller);
-
-    if (!mysqli_query(
-        $con,
-        "UPDATE rubber_seller
-         SET bales_cash_advance='$newBales', cash_advance='$newWet'
-         WHERE name='$sellerEsc' AND loc='$locEsc'"
-    )) {
-        throw new Exception('Failed to update seller cash advance: ' . mysqli_error($con));
-    }
-}
-
-function bales_apply_planta_cost(mysqli $con, int $prodId, float $totalAmount, bool $markForSale): void
+function bales_apply_planta_cost(mysqli $con, int $prodId, float $totalAmount, bool $markForSale, string $loc, float $weight, bool $newLot = false): void
 {
     if ($prodId <= 0) {
         return;
@@ -168,12 +49,14 @@ function bales_apply_planta_cost(mysqli $con, int $prodId, float $totalAmount, b
 
     $result = mysqli_query(
         $con,
-        "SELECT production_expense, produce_total_weight FROM planta_recording WHERE recording_id='$prodId' LIMIT 1"
+        "SELECT production_expense, produce_total_weight, source, status FROM planta_recording WHERE recording_id='$prodId' FOR UPDATE"
     );
     $prow = $result ? mysqli_fetch_assoc($result) : null;
 
-    if (!$prow) {
-        return;
+    purchase_require($prow && strcasecmp($prow['source'], $loc) === 0, 'Check the production lot and location.');
+    purchase_require($prow['status'] === ($newLot ? 'Purchase' : 'For Sale'), 'The production status changed. Review the lot.');
+    if ($markForSale) {
+        purchase_require(abs($prow['produce_total_weight'] - $weight) < 0.005, 'Production weight changed. Reload the lot.');
     }
 
     $expenses = (float) ($prow['production_expense'] ?? 0);
@@ -203,32 +86,25 @@ function bales_apply_planta_cost(mysqli $con, int $prodId, float $totalAmount, b
 try {
     $id = bales_resolve_purchase_id();
     if ($id <= 0) {
-        throw new Exception('Invalid purchase ID. Reload the page from Bales Purchase Record and try again.');
+        throw new DomainException('Invalid purchase ID. Reload the page from Bales Purchase Record and try again.');
     }
 
     $loc = str_replace(' ', '', (string) ($_SESSION['loc'] ?? ''));
     if ($loc === '') {
-        throw new Exception('Session expired. Please sign in again.');
+        throw new DomainException('Session expired. Please sign in again.');
     }
 
     $locEsc = bales_esc($loc);
     $idEsc = bales_esc((string) $id);
 
-    $existingResult = mysqli_query($con, "SELECT * FROM bales_transaction WHERE id='$idEsc' LIMIT 1");
-    $existing = $existingResult ? mysqli_fetch_assoc($existingResult) : null;
-
-    if (!$existing) {
-        throw new Exception('Purchase record not found.');
-    }
-
-    if (strcasecmp((string) ($existing['loc'] ?? ''), $loc) !== 0) {
-        throw new Exception('You do not have access to this purchase record.');
-    }
+    $date = bales_post('m_date');
+    purchase_date($date);
+    $con->begin_transaction();
+    $existing = purchase_lock($con, 'BALES', $id, $loc);
 
     $isUpdate = bales_is_completed_record($existing);
 
     $seller = bales_post('m_name');
-    $date = bales_post('m_date');
     $address = bales_post('m_address');
     $contract = bales_post('m_contract', 'SPOT');
     $lot_number = bales_post('m_lot_number');
@@ -239,7 +115,7 @@ try {
     $received_by = bales_post('received_by');
 
     if ($date === '' || $seller === '') {
-        throw new Exception('Date and seller are required.');
+        throw new DomainException('Date and seller are required.');
     }
 
     $bales_count = (int) bales_num('m_bales_count');
@@ -247,7 +123,7 @@ try {
     $total_net_weight = bales_num('m_total_net_weight');
 
     if ($total_net_weight <= 0 && $entry <= 0) {
-        throw new Exception('Select a production record with weight before saving.');
+        throw new DomainException('Select a production record with weight before saving.');
     }
 
     $drc = bales_num('m_drc');
@@ -262,66 +138,63 @@ try {
     $amount_paid = bales_num('m_total-paid');
 
     if ($price_1 <= 0 || $total_amount <= 0) {
-        throw new Exception('Price and total amount must be greater than zero.');
+        throw new DomainException('Price and total amount must be greater than zero.');
     }
 
-    if ($amount_paid < 0) {
-        throw new Exception('Amount paid cannot be negative.');
+    $less = round($less, 2);
+    $first_total = round($price_1 * $total_net_weight, 2);
+    purchase_require($prod_id > 0 && $total_net_weight > 0 && $less <= $first_total
+        && abs($total_amount - $first_total) < 0.005 && abs($amount_paid - ($first_total - $less)) < 0.005,
+        'The production weight, price or deduction changed. Review and recalculate.');
+    $total_amount = $first_total;
+    $amount_paid = round($first_total-$less,2);
+    $oldProdId = (int)($existing['production_id'] ?? 0);
+    $changingLot = !$isUpdate || $oldProdId !== $prod_id;
+    if (!$changingLot && $delivery_date === '') {
+        $delivery_date = $existing['delivery_date'] ?? '';
+    }
+    if ($delivery_date !== '' && $delivery_date !== '0000-00-00') {
+        $delivery = DateTimeImmutable::createFromFormat('!Y-m-d', $delivery_date);
+        purchase_require($delivery && $delivery->format('Y-m-d') === $delivery_date, 'Check the delivery date.');
     }
 
-    if ($less > $total_amount + 0.0001) {
-        $less = $total_amount;
-        $amount_paid = 0;
+    if (!$changingLot) {
+        purchase_require(abs((float)$existing['total_net_weight'] - $total_net_weight) < 0.005,
+            'Reselect the correct production lot before changing the weight.');
     }
-
-    $oldSeller = trim((string) ($existing['seller'] ?? ''));
-    $oldContract = trim((string) ($existing['contract'] ?? 'SPOT'));
-    $oldLess = (float) ($existing['less'] ?? 0);
-    $oldWeight = bales_delivery_weight(
-        (float) ($existing['total_net_weight'] ?? 0),
-        (float) ($existing['entry'] ?? 0)
-    );
-    $oldProdId = (int) ($existing['production_id'] ?? 0);
-    $newWeight = bales_delivery_weight($total_net_weight, $entry);
-
-    mysqli_begin_transaction($con);
-
-    $sameSeller = $isUpdate && strcasecmp($oldSeller, $seller) === 0;
-
     if ($isUpdate) {
-        if ($oldContract !== '' && strcasecmp($oldContract, 'SPOT') !== 0) {
-            bales_contract_apply($con, $oldContract, $locEsc, -$oldWeight);
-        }
-        if ($oldProdId > 0 && $oldProdId !== $prod_id) {
-            bales_apply_planta_cost($con, $oldProdId, 0, false);
-        }
+        $oldWeight = (float)($existing['total_net_weight'] ?: $existing['entry']);
+        purchase_contract($con, 'BALES', $loc, trim((string)$existing['contract']), -$oldWeight, trim($existing['seller']));
     }
+    purchase_contract($con, 'BALES', $loc, $contract, $total_net_weight, $seller);
+    [$sellerId, $wetDebit] = purchase_advances($con, $existing, 'BALES', $seller, $loc, $less);
 
-    if ($contract !== '' && strcasecmp($contract, 'SPOT') !== 0) {
-        bales_contract_apply($con, $contract, $locEsc, $newWeight);
+    if ($changingLot && $oldProdId > 0 && $isUpdate) {
+        bales_apply_planta_cost($con, $oldProdId, 0, false, $loc, 0);
     }
-
-    if ($isUpdate && $sameSeller && abs($less - $oldLess) < 0.0001) {
-        // Cash advance unchanged for this seller; skip seller balance adjustment.
-    } elseif ($sameSeller) {
-        $bal = bales_get_seller_balances($con, $seller, $locEsc);
-        $availableCa = $bal['total'] + $oldLess;
-        if ($less > $availableCa + 0.0001) {
-            throw new Exception(bales_ca_error_message($bal, $oldLess, $less));
-        }
-        bales_credit_seller_ca($con, $seller, $locEsc, $oldLess);
-        bales_debit_seller_ca($con, $seller, $locEsc, $less);
+    if ($changingLot || abs((float)$existing['total_amount'] - $total_amount) >= 0.005) {
+        bales_apply_planta_cost($con, $prod_id, $total_amount, true, $loc, $total_net_weight, $changingLot);
+    }
+    if ($changingLot) {
+        // Only replace saved inventory after locking and validating the new lot.
+        $production = $con->query("SELECT number_bales,bales_excess FROM planta_bales_production
+            WHERE recording_id=$prod_id FOR UPDATE");
+        purchase_require($production->num_rows > 0, 'The selected lot has no bale inventory.');
+        $parts = $production->fetch_all(MYSQLI_ASSOC);
+        $bales_count = array_sum(array_column($parts, 'number_bales'));
+        $excess = array_sum(array_column($parts, 'bales_excess'));
+        $con->query("DELETE FROM bales_purchase_inventory WHERE purchase_id=$id");
+        $precise = $con->query("SHOW COLUMNS FROM bales_purchase_inventory LIKE 'ejn_excess'")->num_rows > 0;
+        $extraFields = $precise ? ',ejn_excess,ejn_weight,ejn_kilo_bale' : '';
+        $extraValues = $precise ? ',bales_excess,rubber_weight,kilo_per_bale' : '';
+        $con->query("INSERT INTO bales_purchase_inventory
+            (purchase_id,number_bales,type,bales_id,kilo_bale,weight,excess$extraFields)
+            SELECT $id, number_bales,bales_type,bales_prod_id,kilo_per_bale,rubber_weight,bales_excess$extraValues
+            FROM planta_bales_production WHERE recording_id=$prod_id");
+        purchase_require($con->affected_rows === count($parts), 'Inventory changed. Please reselect the lot.');
     } else {
-        if ($isUpdate && $oldSeller !== '') {
-            bales_credit_seller_ca($con, $oldSeller, $locEsc, $oldLess);
-        }
-
-        $bal = bales_get_seller_balances($con, $seller, $locEsc);
-        if ($less > $bal['total'] + 0.0001) {
-            throw new Exception(bales_ca_error_message($bal, 0, $less));
-        }
-
-        bales_debit_seller_ca($con, $seller, $locEsc, $less);
+        $bales_count = $existing['total_bales_pcs'];
+        $excess = $existing['excess'];
     }
 
     $dateEsc = bales_esc($date);
@@ -357,12 +230,10 @@ try {
     WHERE id = '$idEsc' AND loc = '$locEsc'";
 
     if (!mysqli_query($con, $query)) {
-        throw new Exception('Transaction failed: ' . mysqli_error($con));
+        throw new DomainException('Transaction failed: ' . mysqli_error($con));
     }
 
-    if ($prod_id > 0) {
-        bales_apply_planta_cost($con, $prod_id, $total_amount, true);
-    }
+    purchase_metadata($con, 'BALES', $existing, $sellerId, $wetDebit);
 
     mysqli_commit($con);
 
@@ -384,7 +255,7 @@ try {
     $_SESSION['transaction'] = 'COMPLETED';
 
     echo $isUpdate ? 'updated' : 'success';
-} catch (Exception $e) {
+} catch (Throwable $e) {
     mysqli_rollback($con);
-    echo 'ERROR: ' . $e->getMessage();
+    echo 'ERROR: ' . purchase_error($e);
 }

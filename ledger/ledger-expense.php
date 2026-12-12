@@ -19,17 +19,17 @@ $expenseTypes = ledger_expense_types();
     <div class="adm-kpi-grid adm-kpi-grid--strip" id="ledgerExpenseKpis">
         <div class="adm-kpi">
             <div class="adm-kpi__label">Today</div>
-            <div class="adm-kpi__value" id="ledgerKpiToday"><?php echo adm_peso($kpis['today'], 0); ?></div>
+            <div class="adm-kpi__value" id="ledgerKpiToday"><?php echo adm_peso($kpis['today'], 2); ?></div>
             <div class="adm-kpi__sub" id="ledgerKpiTodaySub"><?php echo (int) $kpis['count_today']; ?> record<?php echo $kpis['count_today'] === 1 ? '' : 's'; ?> today</div>
         </div>
         <div class="adm-kpi">
             <div class="adm-kpi__label"><?php echo adm_esc($kpis['month_label']); ?> Total</div>
-            <div class="adm-kpi__value" id="ledgerKpiMonth"><?php echo adm_peso($kpis['month'], 0); ?></div>
+            <div class="adm-kpi__value" id="ledgerKpiMonth"><?php echo adm_peso($kpis['month'], 2); ?></div>
             <div class="adm-kpi__sub">This month</div>
         </div>
         <div class="adm-kpi">
             <div class="adm-kpi__label"><?php echo adm_esc($kpis['year_label']); ?> Total</div>
-            <div class="adm-kpi__value" id="ledgerKpiYear"><?php echo adm_peso($kpis['year'], 0); ?></div>
+            <div class="adm-kpi__value" id="ledgerKpiYear"><?php echo adm_peso($kpis['year'], 2); ?></div>
             <div class="adm-kpi__sub">Year to date</div>
         </div>
     </div>

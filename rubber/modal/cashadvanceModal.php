@@ -2,12 +2,8 @@
 $today = date('Y-m-d');
 $loc = str_replace(' ', '', $_SESSION['loc']);
 
-$seller = "SELECT * FROM rubber_seller WHERE loc='$loc'";
-$result = mysqli_query($con, $seller);
-$sellerList = '';
-while ($arr = mysqli_fetch_array($result)) {
-    $sellerList .= '<option value="' . htmlspecialchars($arr['name'], ENT_QUOTES) . '">' . htmlspecialchars($arr['name'], ENT_QUOTES) . '</option>';
-}
+require_once __DIR__.'/../include/rubber-helpers.php';
+$sellerList = rubber_seller_options($con, $loc);
 ?>
 
 <!-- New Cash Advance -->
@@ -39,7 +35,8 @@ while ($arr = mysqli_fetch_array($result)) {
                         </div>
                         <div class="col-6 rubber-field">
                             <label for="ca_name">Seller</label>
-                            <select class="ca_seller form-control form-control-sm" name="name" id="ca_name" required>
+                            <input type="hidden" name="seller_id" value="0">
+                            <select onchange="this.form.elements.seller_id.value=this.selectedOptions[0]?.dataset.sellerId || 0" class="ca_seller form-control form-control-sm" name="name" id="ca_name" required>
                                 <option value="" disabled selected>Select seller…</option>
                                 <?php echo $sellerList; ?>
                             </select>
@@ -145,7 +142,8 @@ while ($arr = mysqli_fetch_array($result)) {
                         </div>
                         <div class="col-6 rubber-field">
                             <label>Seller</label>
-                            <select class="ca_seller1 form-control form-control-sm" name="name" required>
+                            <input type="hidden" name="seller_id" value="0">
+                            <select onchange="this.form.elements.seller_id.value=this.selectedOptions[0]?.dataset.sellerId || 0" class="ca_seller1 form-control form-control-sm" name="name" required>
                                 <option value="" disabled selected>Select seller…</option>
                                 <?php echo $sellerList; ?>
                             </select>

@@ -2,7 +2,7 @@
     'use strict';
 
     function peso(v) {
-        return '₱' + Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+        return '₱' + Number(v || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     }
 
     function refreshKpis() {
@@ -91,6 +91,11 @@
                 text: 'Export Excel',
                 action: function (e, dt) {
                     window.open('ledgerTab/server_fetch/export_to_excel.php?' + $.param(dt.ajax.params()));
+                }
+            }, {
+                text: 'Export CSV',
+                action: function (e, dt) {
+                    window.open('ledgerTab/server_fetch/export_to_excel.php?format=csv&' + $.param(dt.ajax.params()));
                 }
             }],
             ajax: {

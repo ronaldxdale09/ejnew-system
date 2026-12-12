@@ -1,50 +1,29 @@
 <?php
-/**
- * Ledger expense KPIs
- */
+require_once __DIR__ . '/query.php';
 
-function ledger_expense_kpis(mysqli $con, string $location): array
+function ledger_expense_kpis(mysqli $con, string $location, ?DateTimeImmutable $date = null, bool $withGross = false): array
 {
-    $location = mysqli_real_escape_string($con, $location);
-    $currentMonth = (int) date('m');
-    $currentYear = (int) date('Y');
-
-    $today = 0.0;
-    $res = mysqli_query($con, "SELECT COALESCE(SUM(total_amount), 0) AS t FROM ledger_expenses
-        WHERE location='{$location}' AND DATE(`date`) = CURDATE()");
-    if ($res && ($row = mysqli_fetch_assoc($res))) {
-        $today = (float) $row['t'];
-    }
-
-    $month = 0.0;
-    $res = mysqli_query($con, "SELECT COALESCE(SUM(total_amount), 0) AS t FROM ledger_expenses
-        WHERE location='{$location}' AND MONTH(`date`) = {$currentMonth} AND YEAR(`date`) = {$currentYear}");
-    if ($res && ($row = mysqli_fetch_assoc($res))) {
-        $month = (float) $row['t'];
-    }
-
-    $year = 0.0;
-    $res = mysqli_query($con, "SELECT COALESCE(SUM(total_amount), 0) AS t FROM ledger_expenses
-        WHERE location='{$location}' AND YEAR(`date`) = {$currentYear}");
-    if ($res && ($row = mysqli_fetch_assoc($res))) {
-        $year = (float) $row['t'];
-    }
-
-    $countToday = 0;
-    $res = mysqli_query($con, "SELECT COUNT(*) AS c FROM ledger_expenses
-        WHERE location='{$location}' AND DATE(`date`) = CURDATE()");
-    if ($res && ($row = mysqli_fetch_assoc($res))) {
-        $countToday = (int) $row['c'];
-    }
-
-    return [
-        'today' => $today,
-        'month' => $month,
-        'year' => $year,
-        'count_today' => $countToday,
-        'month_label' => date('F'),
-        'year_label' => (string) $currentYear,
+    $date ??= new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
+    $day = $date->format('Y-m-d');
+    $grossSql = $withGross ? 'SUM(IF(date=?,amount,0)) gross_day,
+        SUM(IF(date>=? AND date<?,amount,0)) gross_month, SUM(amount) gross_year,' : '';
+    $dates = [$day, $date->format('Y-m-01'), $date->modify('first day of next month')->format('Y-m-01')];
+    $row = expense_query($con, 'SELECT '.$grossSql.'
+        COALESCE(SUM(IF(date=?, total_amount, 0)),0) AS today,
+        COALESCE(SUM(IF(date>=? AND date<?, total_amount, 0)),0) AS month_net,
+        COALESCE(SUM(total_amount),0) AS year_net,
+        COUNT(IF(date=?,1,NULL)) AS count_today
+        FROM ledger_expenses WHERE location=? AND date>=? AND date<?',
+        array_merge($withGross ? $dates : [], $dates, [$day, $location, $date->format('Y-01-01'),
+            ((int)$date->format('Y') + 1).'-01-01']))->fetch_assoc();
+    $summary = [
+        'today'=>(float)$row['today'], 'month'=>(float)$row['month_net'], 'year'=>(float)$row['year_net'],
+        'count_today'=>(int)$row['count_today'], 'month_label'=>$date->format('F'), 'year_label'=>$date->format('Y'),
     ];
+    if ($withGross) {
+        $summary['gross'] = ['today'=>$row['gross_day'], 'month'=>$row['gross_month'], 'year'=>$row['gross_year']];
+    }
+    return $summary;
 }
 
 function ledger_expense_categories(mysqli $con, string $location): array

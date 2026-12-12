@@ -126,16 +126,21 @@ table.lastTable {
 </style>
 
 <?php 
-if (isset( $_SESSION['print_invoice'])) {
-    $transaction_id = $_SESSION['print_invoice']; // replace this with the actual id
-} else {
-    // Handle the error, e.g. show an error message and exit
-    echo "Error: 'invoice' session variable is not set.";
-    exit;
+$transaction_id = (int)($_SESSION['print_invoice'] ?? 0);
+$location = str_replace(' ', '', $_SESSION['loc'] ?? '');
+$stmt = $con->prepare('SELECT * FROM bales_transaction WHERE id=? AND loc=?');
+$stmt->bind_param('is', $transaction_id, $location);
+$stmt->execute();
+$data = $stmt->get_result()->fetch_assoc();
+if (!$data || !$location) exit('Invoice unavailable for this location.');
+$inventory = $con->query("SELECT * FROM bales_purchase_inventory WHERE purchase_id=$transaction_id ORDER BY bales_id");
+$lines = [];
+foreach ($inventory as $part) {
+    $excess = $part['ejn_excess'] ?? $part['excess'];
+    $kilo = $part['ejn_kilo_bale'] ?? $part['kilo_bale'];
+    $lines[] = $part['number_bales'].' pcs bales &amp; '.$excess.' kg @'.$kilo.' kg';
 }
-$query = "SELECT * FROM bales_transaction WHERE id = $transaction_id";
-$result = mysqli_query($con, $query);
-$data = mysqli_fetch_assoc($result);
+$inventoryText = implode('<br>', $lines);
 
 $lot_number = $data['lot_code'] ;
 $invoice =    $_SESSION['invoice'];
@@ -182,14 +187,7 @@ Address: <?php echo  $data['address']; ?> <br>
 
                     <td style='width:25%'> <br>
                         <?php 
-                        $sql  = "SELECT * FROM bales_purchase_inventory 
-                        where purchase_id='$transaction_id' "; 
-                        $result = mysqli_query($con, $sql);
-                        if(mysqli_num_rows($result) > 0) {  
-                            while($arr = mysqli_fetch_assoc($result)) {  
-                                echo $arr['number_bales'].' pcs bales  &'.$arr['excess'].' kg @'.$arr['kilo_bale'].' kg' ;
-                            }
-                        }
+                        echo $inventoryText;
                         ?>
                     </td>
 
@@ -314,14 +312,7 @@ Address: <?php echo  $data['address'] ?> <br>
 
                     <td style='width:25%'> <br>
                         <?php 
-                        $sql  = "SELECT * FROM bales_purchase_inventory 
-                        where purchase_id='$transaction_id' "; 
-                        $result = mysqli_query($con, $sql);
-                        if(mysqli_num_rows($result) > 0) {  
-                            while($arr = mysqli_fetch_assoc($result)) {  
-                                echo $arr['number_bales'].' pcs bales  &'.$arr['excess'].' kg @'.$arr['kilo_bale'].' kg' ;
-                            }
-                        }
+                        echo $inventoryText;
                         ?>
                     </td>
 

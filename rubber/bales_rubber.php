@@ -1,5 +1,6 @@
 <?php
 include "include/header.php";
+require_once __DIR__.'/function/purchase-support.php';
 include "include/navbar.php";
 
 if (!isset($_GET['id'])) {
@@ -17,9 +18,10 @@ $locEsc = mysqli_real_escape_string($con, $loc);
 $record = null;
 $transactionStatus = 'ONGOING';
 
-$sql = "SELECT * FROM bales_transaction WHERE id = $trans_id AND loc = '$locEsc' LIMIT 1";
-$result = $con->query($sql);
-
+$stmt = $con->prepare('SELECT * FROM bales_transaction WHERE id=? AND loc=? LIMIT 1');
+$stmt->bind_param('is', $trans_id, $loc);
+$stmt->execute();
+$result = $stmt->get_result();
 if (!$result || $result->num_rows === 0) {
     header('Location: bales_purchase_record.php');
     exit;
@@ -62,6 +64,7 @@ $balesFormInit = [
     'date' => (string) ($record['date'] ?? date('Y-m-d')),
     'contract' => (string) ($record['contract'] ?? 'SPOT'),
     'seller' => $sellerName,
+    'delivery_date' => (string) ($record['delivery_date'] ?? ''),
     'lot_code' => (string) ($record['lot_code'] ?? ''),
     'production_id' => (string) ($record['production_id'] ?? ''),
     'address' => (string) ($record['address'] ?? ''),
@@ -88,19 +91,15 @@ $balesFormInit = [
     ],
 ];
 
-$sellerQuery = "SELECT name FROM rubber_seller WHERE loc='$locEsc' ORDER BY name ASC";
-$sellerResult = mysqli_query($con, $sellerQuery);
-$sellerList = "";
-while ($arr = mysqli_fetch_array($sellerResult)) {
-    $sellerList .= '<option value="' . htmlspecialchars($arr['name'], ENT_QUOTES, 'UTF-8') . '">'
-        . htmlspecialchars($arr['name'], ENT_QUOTES, 'UTF-8') . '</option>';
-}
+$sellerList = rubber_seller_options($con, $loc);
 
 $today = date('Y-m-d');
 $confirmButtonLabel = $isCompleted ? 'Update Transaction' : 'Confirm Transaction';
 $confirmModalTitle = $isCompleted ? 'Update Purchase' : 'Confirm Transaction';
 ?>
 <script>
+window.purchaseVersion = <?php echo json_encode(purchase_version($record)); ?>;
+window.purchaseSellerId = <?php echo (int)($record['ejn_seller_id'] ?? 0); ?>;
 window.BALES_FORM_INIT = <?php echo json_encode($balesFormInit, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
 window.BALES_PURCHASE_ID = <?php echo (int) $trans_id; ?>;
 </script>
@@ -456,7 +455,7 @@ window.RUBBER_CA_DEFAULTS = {
                 </button>
             </div>
             <div class="modal-body">
-                Are you sure you want to clear the inventory?
+                Clear this selection? Saved inventory stays unchanged until you confirm a replacement.
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancel</button>
@@ -468,15 +467,18 @@ window.RUBBER_CA_DEFAULTS = {
 
 
 <script>
-    window.fetch_bales_inventory = function () {
-        var purchase_id = <?php echo (int) $trans_id; ?>;
-        $.ajax({
-            url: "table/bales_purchase_selection.php",
-            method: "POST",
-            data: { purchase_id: purchase_id },
-            success: function (data) {
-                $('#selected_inventory_bales').html(data);
-            }
+    let inventoryRequest = 0;
+    window.fetch_bales_inventory = function (recordingId, success) {
+        const request = ++inventoryRequest;
+        $.post('table/bales_purchase_selection.php', {
+            purchase_id: window.BALES_PURCHASE_ID,
+            recording_id: recordingId || 0
+        }).done(function (html) {
+            if (request !== inventoryRequest) return;
+            $('#selected_inventory_bales').html(html);
+            if (success) success();
+        }).fail(function () {
+            if (request === inventoryRequest) Swal.fire('Inventory unavailable', 'Reload the lot and try again.', 'error');
         });
     };
 
@@ -489,8 +491,14 @@ window.RUBBER_CA_DEFAULTS = {
         $('#date').val(init.date || '');
         $('#contract').val(init.contract || 'SPOT').trigger('change');
         if (init.seller) {
-            $('#name').val(init.seller).trigger('chosen:updated');
+            if (window.purchaseSellerId) {
+                $('#name').find('option[data-seller-id="' + window.purchaseSellerId + '"]').prop('selected', true);
+                $('#name').trigger('chosen:updated');
+            } else {
+                selectNamedSeller(init.seller);
+            }
         }
+        $('#m_delivery_date').val(init.delivery_date || '');
         $('#lot_code').val(init.lot_code || '');
         $('#prod_id').val(init.production_id || '');
         $('#recording_id').val(init.production_id || '');
@@ -523,41 +531,17 @@ window.RUBBER_CA_DEFAULTS = {
     });
 
     $('.btnConfirmClear').on('click', function() {
-        var purchase_id = <?php echo (int) $trans_id; ?>;
-        console.log('Clearing inventory for Purchase ID: ' + purchase_id);
-
-        $.ajax({
-            url: 'table/fetch/baleRemoveInventory.php', // Path to the PHP script
-            type: 'POST',
-            data: {
-                'purchase_id': purchase_id
-            },
-            success: function(response) {
-                window.fetch_bales_inventory();
-                $('#entry').val('');
-                $('#drc').val('');
-                $('#total_net_weight').val('');
-                $('#price_1').val('');
-                $('#weight_1').val('');
-                $('#lot_code').val('');
-                $('#prod_id').val('');
-                $('#recording_id').val('');
-                $('#m_lot_number').val('');
-                $('#m_delivery_date').val('');
-                $('#m_prod_id').val('');
-                computeBalesRubber();
-            },
-            error: function(error) {
-                console.log('Error:', error);
-            }
-        });
+        ++inventoryRequest;
+        $('#selected_inventory_bales').empty();
+        $('#entry,#drc,#total_net_weight,#price_1,#weight_1,#lot_code,#prod_id,#recording_id,#m_lot_number,#m_delivery_date,#m_prod_id').val('');
+        computeBalesRubber();
 
         // Close the modal
         $('#clearInventoryModal').modal('hide');
     });
 </script>
 
-<script type="text/javascript" src="js/bales_rubber.js"></script>
+<script type="text/javascript" src="<?php echo rubber_asset('js/bales_rubber.js'); ?>"></script>
 <?php
 
 include "modal/balesModal.php";
@@ -568,8 +552,8 @@ include "modal/cashadvanceModal.php";
 include "modal/addseller_modal.php";
 include "include/bales_script.php";
 ?>
-<script type="text/javascript" src="js/rubber-cash-advance-modal.js"></script>
-<script type="text/javascript" src="js/rubber-bales-purchase-entry.js"></script>
+<script type="text/javascript" src="<?php echo rubber_asset('js/rubber-cash-advance-modal.js'); ?>"></script>
+<script type="text/javascript" src="<?php echo rubber_asset('js/rubber-bales-purchase-entry.js'); ?>"></script>
 
 
 <script>

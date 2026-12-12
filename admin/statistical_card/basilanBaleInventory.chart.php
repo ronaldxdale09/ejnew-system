@@ -35,7 +35,7 @@ foreach ($bales_data as $kilo => &$data) {
 }
 ?>
 <canvas id="basilan_inventory_bales" height="300"></canvas>
-<script>
+<script data-report-chart>
 
     var basilanInventoryBales = document.getElementById("basilan_inventory_bales");
     if (basilanInventoryBales) {

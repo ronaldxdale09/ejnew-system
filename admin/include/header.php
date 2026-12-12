@@ -1,7 +1,8 @@
-<!DOCTYPE html>
-
 <?php
-include "../function/db.php";
+require_once __DIR__.'/../../function/db.php';
+?>
+<!DOCTYPE html>
+<?php
 include "include/bootstrap.php";
 include "include/jquery.php";
 include __DIR__ . '/ops-helpers.php';

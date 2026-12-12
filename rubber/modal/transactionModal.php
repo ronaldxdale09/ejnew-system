@@ -93,7 +93,7 @@
             ['total-amount', 'm_total-amount'], ['cash_advance', 'm_less'],
             ['amount-paid', 'm_total-paid'], ['amount-paid-words', 'm_total-words']
         ];
-        var data = {};
+        var data = { version: window.purchaseVersion, seller_id: $('#name').find('option:selected').attr('data-seller-id') || 0 };
         fields.forEach(function (pair) {
             var val = $('#' + pair[0]).val();
             if (val !== undefined && val !== null) {

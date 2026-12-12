@@ -21,7 +21,7 @@ while ($data = mysqli_fetch_assoc($bales_query)) {
 ?>
 <canvas id="inventory_bales_combined" height="300"></canvas>
 
-<script>
+<script data-report-chart>
     var inventoryBalesCanvas = document.getElementById("inventory_bales_combined");
     if (inventoryBalesCanvas) {
         new Chart(inventoryBalesCanvas, {

@@ -1,3 +1,9 @@
+function selectNamedSeller(name) {
+    var matches = $('#name').find('option').filter(function () { return this.value === name; });
+    $('#name').val(matches.length === 1 ? name : '');
+    if (matches.length !== 1) $('#name').prop('disabled', false);
+    $('#name').trigger('chosen:updated');
+}
 (function ($) {
     'use strict';
 
@@ -102,7 +108,8 @@
     }
 
     function contractSet(contract) {
-        $.get('include/fetch/fetchContract.php', { contract: String(contract).replace(/,/g, '') }, function (response) {
+        $.get('include/fetch/fetchContract.php', { kind: 'WET', contract: String(contract).replace(/,/g, '') }, function (response) {
+            if ($('#contract').val() !== contract) return;
             var myObj = JSON.parse(response);
             if (contract === 'SPOT') {
                 $('#name').prop('disabled', false);
@@ -111,42 +118,43 @@
                 $('#contract-form').show();
                 $('#name').prop('disabled', true);
             }
+            selectNamedSeller(myObj[4]);
             fetchAddress(myObj[4]);
-            fetchRubberCashAdvance(myObj[4]);
-            $('#balance').val(myObj[2]);
+            fetchCaWET(myObj[4]);
+            var initial = window.WET_RUBBER_INIT;
+            var restored = initial && initial.contract === contract ? parseNum(initial.total_weight_1) : 0;
+            $('#balance').val(parseNum(myObj[2]) + restored);
             $('#quantity').val(myObj[0]);
             $('#first_price').val(myObj[3]);
-            $('#name').val(myObj[4]).trigger('chosen:updated');
             computationRubber();
         });
     }
 
     function fetchAddress(name) {
-        $.post('include/fetch/fetchAddress.php', { name: name }, function (address) {
+        var selected = $('#name').find('option:selected')[0];
+        $.post('include/fetch/fetchAddress.php', { name: name, seller_id: selected?.dataset.sellerId || 0 }, function (address) {
+            if (selected !== $('#name').find('option:selected')[0] || name !== $('#name').val()) return;
             $('#address').val(address);
         });
     }
 
-    function fetchRubberCashAdvance(name) {
-        $.post('include/fetch/fetchRubberCashAdvance.php', { name: name }, function (less) {
-            var caFmt = new Intl.NumberFormat('en-US');
-            $('#cash_advance').val(caFmt.format(parseNum(less)));
-            $('#total_ca').val(caFmt.format(parseNum(less)));
-            $('#cash_advance').prop('readOnly', false);
-            computationRubber();
-        });
-    }
-
     function fetchCaWET(name) {
-        $.post('include/fetch/fetchCaWET.php', { name: name }, function (less) {
+        var selected = $('#name').find('option:selected')[0];
+        $.post('include/fetch/fetchCaWET.php', { name: name, seller_id: selected?.dataset.sellerId || 0 }, function (less) {
+            if (selected !== $('#name').find('option:selected')[0] || name !== $('#name').val()) return;
             var caFmt = new Intl.NumberFormat('en-US');
             var val = parseNum(less);
-            if (less === '' || less === '0' || val === 0) {
+            var initial = window.WET_RUBBER_INIT || {};
+            if (initial.seller === name && (!window.purchaseSellerId || Number(selected?.dataset.sellerId) === window.purchaseSellerId)) {
+                val += parseNum(initial.less);
+            }
+            if (val === 0) {
                 $('#cash_advance-form').hide();
             } else {
                 $('#cash_advance-form').show();
             }
-            $('#cash_advance').val(caFmt.format(val));
+            var sameInvoiceSeller = initial.seller === name && (!window.purchaseSellerId || Number(selected?.dataset.sellerId) === window.purchaseSellerId);
+            $('#cash_advance').val(caFmt.format(sameInvoiceSeller ? parseNum(initial.less) : val));
             $('#total_ca').val(caFmt.format(val));
             $('#cash_advance').prop('readOnly', false);
             computationRubber();
@@ -163,7 +171,14 @@
         $('#invoice').val(data.id);
         $('#date').val(data.date || '');
         $('#contract').val(data.contract || 'SPOT');
-        $('#name').val(data.seller || '').trigger('chosen:updated');
+        $('#balance').val(data.balance || 0);
+        $('#quantity').val(data.quantity || '');
+        if (window.purchaseSellerId) {
+            $('#name').find('option[data-seller-id="' + window.purchaseSellerId + '"]').prop('selected', true);
+            $('#name').trigger('chosen:updated');
+        } else {
+            selectNamedSeller(data.seller || '');
+        }
         $('#address').val(data.address || '');
         $('#gross').val(data.gross || '');
         $('#tare').val(data.tare || '0');
@@ -182,7 +197,7 @@
             $('#supplier_check').prop('checked', true);
             $('#supplier_type').val('1');
         }
-        if (data.contract && data.contract !== 'SPOT') {
+        if (data.contract && data.contract !== 'SPOT' && $('#name').val()) {
             $('#contract-form').show();
             $('#name').prop('disabled', true);
         }
@@ -196,16 +211,6 @@
 
     function bindConfirmHandlers() {
         $('#confirm').off('click.wet').on('click.wet', function () {
-            var status = null;
-            $.ajax({
-                async: false,
-                url: 'modal/fetch/fetch_status.php',
-                type: 'POST',
-                data: { ca: parseNum($('#cash_advance').val()) },
-                cache: false,
-                success: function (state) { status = state; }
-            });
-
             if (!$('#total-amount').val() || !$('#date').val() || !$('#name').val()) {
                 Swal.fire({ icon: 'error', title: 'Missing fields', text: 'Fill all required fields before confirming.' });
                 return;
@@ -222,11 +227,6 @@
                 Swal.fire({ icon: 'error', title: 'Invalid amount paid', text: 'Cash advance cannot exceed the total amount.' });
                 return;
             }
-            if (status === 'COMPLETED') {
-                Swal.fire({ icon: 'info', title: 'Transaction completed', text: 'Create a new transaction to continue.' });
-                return;
-            }
-
             copyField('invoice', 'm_invoice');
             copyField('name', 'm_name');
             copyField('date', 'm_date');
@@ -303,7 +303,7 @@
 
         $('#contract').on('change', function () { contractSet($(this).val()); });
         $('#name').on('change', function () { nameChange($(this).val()); });
-        $('#gross, #tare, #first_price, #second_price, #cash_advance').on('keyup', computationRubber);
+        $('#gross, #tare, #first_price, #second_price, #cash_advance').on('input keyup', computationRubber);
 
         $('#supplier_check').on('change', function () {
             $('#supplier_type').val($(this).prop('checked') ? '1' : '0');

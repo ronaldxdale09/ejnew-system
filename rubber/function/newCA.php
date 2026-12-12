@@ -52,31 +52,6 @@ function ca_fail(string $message, string $returnTo): void
     exit;
 }
 
-function ca_get_seller_balances(mysqli $con, string $sellerEsc, string $locEsc): ?array
-{
-    $rowResult = mysqli_query(
-        $con,
-        "SELECT cash_advance, bales_cash_advance
-         FROM rubber_seller
-         WHERE name='$sellerEsc' AND loc='$locEsc'
-         LIMIT 1"
-    );
-    $row = $rowResult ? mysqli_fetch_assoc($rowResult) : null;
-
-    if (!$row) {
-        return null;
-    }
-
-    $wet = (float) ($row['cash_advance'] ?? 0);
-    $bales = (float) ($row['bales_cash_advance'] ?? 0);
-
-    return [
-        'wet' => $wet,
-        'bales' => $bales,
-        'total' => $wet + $bales,
-    ];
-}
-
 function ca_success(string $seller, array $balances, string $returnTo, string $type): void
 {
     if (ca_wants_json()) {
@@ -119,58 +94,36 @@ if (isset($_POST['submit'])) {
         ca_fail('Invalid cash advance type.', $returnTo);
     }
 
-    $locEsc = ca_esc($loc);
-    $dateEsc = ca_esc($date);
-    $sellerEsc = ca_esc($seller);
-    $categoryEsc = ca_esc($category);
-    $typeEsc = ca_esc($type);
-
-    $balances = ca_get_seller_balances($con, $sellerEsc, $locEsc);
-    if (!$balances) {
-        ca_fail('Seller not found for this location.', $returnTo);
+    require_once __DIR__.'/purchase-support.php';
+    mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+    try {
+        purchase_require(!empty($_SESSION['user']), 'Please sign in again.');
+        $amount = round(purchase_value($_POST['ca_amount']), 2);
+        purchase_require($amount > 0, 'Check the amount.');
+        purchase_date($date);
+        $con->begin_transaction();
+        $row = purchase_seller($con, $seller, $loc, (int)($_POST['seller_id'] ?? 0));
+        $id = (int)$row['id'];
+        $wet = round((float)$row['cash_advance'] + ($type === 'WET' ? $amount : 0), 2);
+        $bales = round((float)$row['bales_cash_advance'] + ($type === 'BALES' ? $amount : 0), 2);
+        $withId = $con->query("SHOW COLUMNS FROM rubber_cashadvance LIKE 'ejn_seller_id'")->num_rows > 0;
+        if ($withId) {
+            $stmt = $con->prepare('INSERT INTO rubber_cashadvance (date,seller,category,amount,type,loc,ejn_seller_id)
+                VALUES (?,?,?,?,?,?,?)');
+            $stmt->bind_param('sssdssi', $date, $seller, $category, $amount, $type, $loc, $id);
+        } else {
+            $stmt = $con->prepare('INSERT INTO rubber_cashadvance (date,seller,category,amount,type,loc)
+                VALUES (?,?,?,?,?,?)');
+            $stmt->bind_param('sssdss', $date, $seller, $category, $amount, $type, $loc);
+        }
+        $stmt->execute();
+        purchase_balance($con, $id, $wet, $bales);
+        $con->commit();
+    } catch (Throwable $error) {
+        $con->rollback();
+        ca_fail($error instanceof DomainException ? $error->getMessage() : 'Cash advance could not be saved. Check its status.', $returnTo);
     }
-
-    $currentCa = $type === 'BALES' ? $balances['bales'] : $balances['wet'];
-    $newTotalCa = $currentCa + $amount;
-
-    mysqli_begin_transaction($con);
-
-    $insertOk = mysqli_query(
-        $con,
-        "INSERT INTO rubber_cashadvance (date, seller, category, amount, type, loc)
-         VALUES ('$dateEsc', '$sellerEsc', '$categoryEsc', '$amount', '$typeEsc', '$locEsc')"
-    );
-
-    if (!$insertOk) {
-        mysqli_rollback($con);
-        ca_fail('Could not save cash advance record: ' . mysqli_error($con), $returnTo);
-    }
-
-    if ($type === 'BALES') {
-        $updateOk = mysqli_query(
-            $con,
-            "UPDATE rubber_seller
-             SET bales_cash_advance='$newTotalCa'
-             WHERE name='$sellerEsc' AND loc='$locEsc'"
-        );
-    } else {
-        $updateOk = mysqli_query(
-            $con,
-            "UPDATE rubber_seller
-             SET cash_advance='$newTotalCa'
-             WHERE name='$sellerEsc' AND loc='$locEsc'"
-        );
-    }
-
-    if (!$updateOk) {
-        mysqli_rollback($con);
-        ca_fail('Could not update seller cash advance balance: ' . mysqli_error($con), $returnTo);
-    }
-
-    mysqli_commit($con);
-
-    $updatedBalances = ca_get_seller_balances($con, $sellerEsc, $locEsc);
-    ca_success($seller, $updatedBalances ?? $balances, $returnTo, $type);
+    ca_success($seller, ['wet'=>$wet,'bales'=>$bales,'total'=>$wet+$bales], $returnTo, $type);
 }
 
 if (isset($_POST['update'])) {

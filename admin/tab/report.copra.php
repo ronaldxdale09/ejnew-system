@@ -142,7 +142,7 @@ $row_total_transactions = mysqli_fetch_array($result_total_transactions);
     </div>
 </div>
 
-<script>
+<script data-report-chart>
     const copra_bar = document.getElementById("copra_bar");
     <?php
     $currentMonth = date("m");

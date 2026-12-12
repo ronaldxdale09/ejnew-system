@@ -7,7 +7,7 @@ $purchase_id = (int) ($_POST['purchase_id'] ?? 0);
 $sql  = "SELECT *, dry_price_transfer.price as dry_price FROM planta_recording
 LEFT JOIN dry_price_transfer ON planta_recording.purchased_id = dry_price_transfer.dry_id
 WHERE planta_recording.status='Purchase'
-  AND (produce_total_weight != '0' OR produce_total_weight IS NOT NULL)
+  AND produce_total_weight > 0
   AND planta_recording.source='" . mysqli_real_escape_string($con, $loc) . "'
 ORDER BY planta_recording.recording_id ASC";
 
@@ -88,56 +88,31 @@ echo $output;
 
        
         var lot_number = $tr.data('lot_num');
-        var receiving_date = new Date($tr.data('receiving_date')).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-        });
+        var receiving_date = String($tr.data('receiving_date') || '').slice(0, 10);
 
         var dry_price = $tr.data('dry_price');
         var supplier = data[2];
         var location = $tr.data('v');
-        $('#name').val(supplier).trigger('chosen:updated');
-        // Insert the data into the input fields
-        $('#entry').val(entryWeight);
-        $('#drc').val(drc);
-        $('#total_net_weight').val(total_weight);
-        $('#price_1').val(dry_price);
-        $('#weight_1').val(total_weight);
+        window.fetch_bales_inventory(recording_id, function () {
+            selectNamedSeller(supplier);
+            // Insert the data into the input fields
+            $('#entry').val(entryWeight);
+            $('#drc').val(drc);
+            $('#total_net_weight').val(total_weight);
+            $('#price_1').val(dry_price);
+            $('#weight_1').val(total_weight);
 
-        $('#recording_id').val(recording_id);
-        $('#prod_id').val(recording_id);
-        $('#m_lot_number').val(lot_number);
-        $('#m_delivery_date').val(receiving_date);
-        $('#m_prod_id').val(recording_id);
+            $('#recording_id').val(recording_id);
+            $('#prod_id').val(recording_id);
+            $('#m_lot_number').val(lot_number);
+            $('#m_delivery_date').val(receiving_date);
+            $('#m_prod_id').val(recording_id);
 
 
-        $.ajax({
-            url: 'table/fetch/balesGetInventory.php', // Path to the PHP script
-            type: 'POST',
-            data: {
-                'recording_id': recording_id,
-                'purchase_id': purchase_id
-            },
-            success: function(response) {
-                if (response.indexOf('Error') === 0) {
-                    Swal.fire({ icon: 'error', title: 'Inventory error', text: response });
-                    return;
-                }
-                $('#lot_code').val(lot_number);
-                if (typeof window.fetch_bales_inventory === 'function') {
-                    window.fetch_bales_inventory();
-                }
-                nameChange(supplier);
-                computeBalesRubber();
-            },
-            error: function(error) {
-                // Do something on error
-                console.log('Error:', error);
-            }
+            $('#lot_code').val(lot_number);
+            nameChange(supplier);
+            computeBalesRubber();
         });
-
-
 
         // Close the modal
         $('#modal_produced_record').modal('hide');

@@ -153,10 +153,6 @@ function capCashAdvanceToAvailable() {
     var total = parseBalesNum($("#total_amount").val());
     var less = parseBalesNum($("#cash_advance").val());
 
-    if (window.BALES_IS_EDIT && window.BALES_ORIGINAL && $("#name").val() === window.BALES_ORIGINAL.seller) {
-        pool += parseBalesNum(window.BALES_ORIGINAL.less);
-    }
-
     if (total > 0 && less > total) {
         $("#cash_advance").val(nf.format(total));
         window.BALES_CA_TOUCHED = true;
@@ -174,54 +170,35 @@ function capCashAdvanceToAvailable() {
     }
 }
 
-window.refreshBalesCashAdvanceSync = function (sellerName) {
-    var available = 0;
+function sameBalesSeller(name) {
+    return window.BALES_IS_EDIT && window.BALES_ORIGINAL && name === window.BALES_ORIGINAL.seller
+        && (!window.purchaseSellerId || Number($('#name').find('option:selected').attr('data-seller-id')) === window.purchaseSellerId);
+}
 
-    if (!sellerName) {
-        return available;
-    }
-
-    $.ajax({
-        async: false,
-        url: 'include/fetch/fetchRubberCashAdvance.php',
-        type: 'POST',
-        data: { name: sellerName },
-        cache: false,
-        success: function (response) {
-            available = parseBalesNum(response);
-        }
+window.syncBalesCashAdvanceBeforeSubmit = async function () {
+    var selected = $('#name').find('option:selected')[0];
+    var available = await $.post('include/fetch/fetchRubberCashAdvance.php', {
+        name: selected.value, seller_id: selected.dataset.sellerId || 0
     });
-
-    return available;
-};
-
-window.syncBalesCashAdvanceBeforeSubmit = function () {
-    var nf = new Intl.NumberFormat('en-US');
-    var sellerName = $("#name").val();
-    var pool = window.refreshBalesCashAdvanceSync(sellerName);
-
-    if (window.BALES_IS_EDIT && window.BALES_ORIGINAL && sellerName === window.BALES_ORIGINAL.seller) {
-        pool += parseBalesNum(window.BALES_ORIGINAL.less);
-    }
-
-    $("#cash_advance-form").show();
-    $("#total_ca").val(nf.format(pool));
+    if (selected !== $('#name').find('option:selected')[0]) throw new Error('Seller changed');
+    var pool = parseBalesNum(available);
+    if (sameBalesSeller(selected.value)) pool += parseBalesNum(window.BALES_ORIGINAL.less);
+    $('#total_ca').val(new Intl.NumberFormat('en-US').format(pool));
     ensureCashAdvanceEditable();
-
-    if (window.BALES_IS_EDIT) {
-        capCashAdvanceToAvailable();
-        computeBalesRubber();
-        return pool;
-    }
-
-    capCashAdvanceToAvailable();
     computeBalesRubber();
     return pool;
 };
 
+function selectNamedSeller(name) {
+    var matches = $('#name').find('option').filter(function () { return this.value === name; });
+    $('#name').val(matches.length === 1 ? name : '');
+    if (matches.length !== 1) $('#name').prop('disabled', false);
+    $('#name').trigger('chosen:updated');
+}
+
 function contractSet(contract) {
     $.get("include/fetch/fetchContract.php", {
-        contract: contract.replace(/,/g, '')
+        kind: 'BALES', contract: contract.replace(/,/g, '')
     }, function(response) {
         var myObj;
         try {
@@ -229,7 +206,7 @@ function contractSet(contract) {
         } catch (e) {
             return;
         }
-        if (!Array.isArray(myObj)) {
+        if (contract !== $('#contract').val() || !Array.isArray(myObj)) {
             return;
         }
 
@@ -243,7 +220,8 @@ function contractSet(contract) {
             $('#net_weight_2, #price_2, #kilo_bales_2').prop('disabled', false);
         }
 
-        if (!window.BALES_IS_EDIT) {
+        if (!window.BALES_IS_EDIT || contract !== window.BALES_ORIGINAL.contract) {
+            selectNamedSeller(myObj[4]);
             fetchAddress(myObj[4]);
             fetchCashAdvance(myObj[4]);
             $("#balance").val(myObj[2]);
@@ -251,7 +229,7 @@ function contractSet(contract) {
             if (myObj[3]) {
                 $("#price_1").val(myObj[3]);
             }
-            $('#name').val(myObj[4]).trigger('chosen:updated');
+
             computeBalesRubber();
         }
     })
@@ -264,22 +242,24 @@ function nameChange(name) {
 }
 
 function fetchAddress(name) {
+    var selected = $('#name').find('option:selected')[0];
     $.post("include/fetch/fetchAddress.php", {
-        name: name
+        name: name, seller_id: selected?.dataset.sellerId || 0
     }, function(address) {
+        if (selected !== $('#name').find('option:selected')[0] || name !== $('#name').val()) return;
         $("#address").val(address);
     });
 }
 
 function fetchCashAdvance(name) {
     var nf = new Intl.NumberFormat('en-US');
+    var selected = $('#name').find('option:selected')[0];
     $.post("include/fetch/fetchRubberCashAdvance.php", {
-        name: name
+        name: name, seller_id: selected?.dataset.sellerId || 0
     }, function(available) {
+        if (selected !== $('#name').find('option:selected')[0] || name !== $('#name').val()) return;
         var pool = parseFloat(String(available || '').replace(/,/g, '')) || 0;
-        var editingSameSeller = window.BALES_IS_EDIT
-            && window.BALES_ORIGINAL
-            && name === window.BALES_ORIGINAL.seller;
+        var editingSameSeller = sameBalesSeller(name);
 
         if (editingSameSeller) {
             pool += parseFloat(String(window.BALES_ORIGINAL.less || '').replace(/,/g, '')) || 0;

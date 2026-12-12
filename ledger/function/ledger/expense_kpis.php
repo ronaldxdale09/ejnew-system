@@ -8,5 +8,5 @@ if (!isset($_SESSION['loc'])) {
     exit;
 }
 
-$kpis = ledger_expense_kpis($con, $_SESSION['loc']);
+$kpis = ledger_expense_kpis($con, expense_context());
 echo json_encode(['success' => true, 'kpis' => $kpis]);

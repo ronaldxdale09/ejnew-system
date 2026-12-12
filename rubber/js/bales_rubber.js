@@ -13,31 +13,10 @@ function getDecimalPart(num) {
     return Number(decimalStr);
 }
 
-// Compute bales function
-// Compute bales function
 function bales_compute(price_1, price_2, less) {
-    const nf = new Intl.NumberFormat('en-US');
-
-    let total_net = $("#total_net_weight").val().replace(/,/g, '');
-
-    // // Compute totals
-    // const computeTotal = (price, net) => {
-    //     const total = Number(price) * Number(net);
-    //     return nf.format(total.toFixed(2));
-    // }
-
-    $("#first_total").val(nf.format((Number(price_1) * Number(total_net)).toFixed(2)));
-    // $("#second_total").val(computeTotal(price_2, net_2));
-
-    // Compute total amount and amount paid
-    let first_total = $("#first_total").val().replace(/,/g, '');
-    // let second_total = $("#second_total").val().replace(/,/g, '');
-    let total_amount = Number(first_total);
-    $("#total_amount").val(nf.format(total_amount.toFixed(2)));
-
-    total_amount = Number($("#total_amount").val().replace(/,/g, ''));
-    const amount_paid = total_amount - Number(less);
-    $("#amount_paid").val(nf.format(amount_paid.toFixed(2)));
-
-
+    const nf = new Intl.NumberFormat('en-US', {maximumFractionDigits: 2});
+    const net = Number($('#total_net_weight').val().replace(/,/g, ''));
+    const cents = Math.round((Number(price_1) * net + Number.EPSILON) * 100);
+    $('#first_total, #total_amount').val(nf.format(cents / 100));
+    $('#amount_paid').val(nf.format((cents - Math.round(Number(less) * 100)) / 100));
 }
